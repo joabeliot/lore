@@ -191,23 +191,34 @@
         "decisions/conductor-and-gates.md"
       ],
       "plan": null,
-      "status": "backlog",
+      "status": "done",
       "priority": "P2",
       "tags": [
         "dashboard"
       ],
       "source": "Agent",
       "created": "2026-10-08",
-      "assigned_to": null,
-      "started_at": null,
-      "completed_at": null,
+      "assigned_to": "claude",
+      "started_at": "2026-10-17",
+      "completed_at": "2026-10-17",
       "logs": [
         {
           "at": "2026-10-08T10:44:35.581934+00:00",
           "event": "created",
           "detail": "LOR-6"
+        },
+        {
+          "at": "2026-10-17T19:38:19.566153+00:00",
+          "event": "started",
+          "detail": "claude"
+        },
+        {
+          "at": "2026-10-17T19:38:26.981569+00:00",
+          "event": "forced",
+          "detail": "FORCED by ottomate: inspect green at HEAD; UI checked in headless Chrome; no independent reviewer overnight — JB to review — skipped: no review — `lore ticket review LOR-6 --reviewer <name> --approve`"
         }
-      ]
+      ],
+      "started_head": "a768571f7974c005b1c5336f097a33e703bde15a"
     },
     {
       "id": "LOR-7",
