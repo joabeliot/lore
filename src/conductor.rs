@@ -774,56 +774,24 @@ fn last_line(s: &str) -> &str {
 
 // ─── Briefs ─────────────────────────────────────────────────────────────────
 
+/// The builder's brief is the work packet (packet.rs) for the worktree, plus
+/// the conductor's own rules.
 fn write_brief(ctx: &Ctx, t: &Ticket, r: &RunState) -> anyhow::Result<PathBuf> {
     let p = ctx.p;
-    let mut b = format!(
-        "# Work packet: {} — {}\n\nRepository root (your working directory): {}\nAttempt {} of {}.\n\n\
-         ## Rules\n- Edit files only inside the repository root above.\n- Do not commit, push or switch branches; lore commits your changes.\n\
-         - Do not modify protected files (listed below). The gate compares their hash.\n- Open a file before editing it; use only identifiers that exist.\n\n\
-         ## Task\n{}\n",
-        t.id,
-        t.name,
-        r.worktree,
-        r.attempt,
-        t.max_attempts(),
-        if t.description.trim().is_empty() { &t.name } else { &t.description }
-    );
-    if !t.verify.is_empty() {
-        b.push_str("\n## Done means these commands pass (run from the root)\n");
-        for v in &t.verify {
-            b.push_str(&format!(
-                "- {}: `{}`{}\n",
-                v.name,
-                v.cmd,
-                v.cwd.as_deref().map(|c| format!(" (in {c})")).unwrap_or_default()
-            ));
-        }
-    }
-    if !t.protect.is_empty() {
-        b.push_str(&format!(
-            "\n## Protected — do not change\n{}\n",
-            t.protect
-                .iter()
-                .map(|g| format!("- `{g}`"))
-                .collect::<Vec<_>>()
-                .join("\n")
-        ));
-    }
-    if !t.context.is_empty() {
-        b.push_str("\n## Context (from lore)\n");
-        for c in &t.context {
-            if let Ok(s) = std::fs::read_to_string(Path::new(&p.lore_dir).join(c)) {
-                b.push_str(&format!("\n### lore/{c}\n{}\n", s.trim()));
-            }
-        }
-    }
-    let failures: Vec<&TicketLog> = t.logs.iter().filter(|l| l.event == "attempt_failed").collect();
-    if let Some(last) = failures.last() {
-        b.push_str(&format!(
-            "\n## The last attempt failed\n{}\n",
-            last.detail.as_deref().unwrap_or("")
-        ));
-    }
+    let wp = Project {
+        root: r.worktree.clone(),
+        ..p.clone()
+    };
+    let shell = ctx.cfg.workers.get(&ctx.cfg.builder).is_some_and(|w| w.shell);
+    let opts = crate::packet::PacketOptions {
+        shell,
+        extra_rules: vec![
+            format!("Attempt {} of {}.", r.attempt, t.max_attempts()),
+            "Do not commit, push or switch branches: lore commits your changes on this ticket's branch.".into(),
+        ],
+        ..Default::default()
+    };
+    let b = crate::packet::build(&wp, t, &opts);
     let path = runs_dir(&p.uid).join(format!("{}.brief.md", t.id));
     atomic_write(&path, b.as_bytes())?;
     Ok(path)

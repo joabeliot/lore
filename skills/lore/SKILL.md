@@ -509,6 +509,8 @@ lore conductor status                # runs, states, attempts
 lore conductor stop [--clear]        # halt before the next step
 lore conductor resume                # continue after a crash, STOP or the call cap
 lore conductor approve MYA-1 --by jb # approve a parked ticket's manual items and finish it
+lore packet MYA-1 [--read a,b] [--allow 'lib/x/**'] [--shell] [--out f.md]
+                                     # the work packet a builder gets (also the conductor's brief)
 ```
 Workers are configured under `conductor:` in `lore/config.yml`; see `lore/features/conductor.md` in the
 lore repo. Nothing is pushed or merged — a done ticket is a `lore/<id>` branch for a person to PR.

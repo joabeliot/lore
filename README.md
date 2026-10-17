@@ -137,6 +137,7 @@ lore session status     Show ticket counts per state
 lore session log        Log a message to a ticket (--ticket when several are active)
 lore events             The event log: every state change, who made it, the outcome
 lore conductor          Run todo tickets: worktree → builder → inspect → reviewer → gate (see lore/features/conductor.md)
+lore packet             A work packet for a builder agent (rules, path manifest, protected files, named tests)
 lore contracts          Feature docs as contracts: flows, tests, tickets and their status
 lore doctor             Stale doc references, quiet or finished-but-open tickets, stale STATE.md
 lore log archive        Move old log months to log/archive/

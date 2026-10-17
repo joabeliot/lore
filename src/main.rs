@@ -7,6 +7,7 @@ mod events;
 mod gate;
 mod inspect;
 mod models;
+mod packet;
 mod proc;
 mod profile;
 mod project;
@@ -120,6 +121,23 @@ enum Commands {
         /// Also check ideas/, decisions/, bullpen/ and skills/
         #[arg(long)]
         all: bool,
+    },
+    /// Print a work packet for a builder agent: rules, path manifest, protected files, named tests, evidence
+    Packet {
+        #[command(flatten)]
+        target: TicketTarget,
+        /// Extra globs the builder may change (comma-separated; contracts' `paths` are included)
+        #[arg(long)]
+        allow: Option<String>,
+        /// Extra files to open first (comma-separated)
+        #[arg(long)]
+        read: Option<String>,
+        /// Let the builder run shell commands
+        #[arg(long)]
+        shell: bool,
+        /// Write it to this file instead of stdout
+        #[arg(long)]
+        out: Option<String>,
     },
     /// Feature contracts: doc → flows → tests → tickets → status (from feature front matter)
     Contracts {
@@ -697,6 +715,32 @@ fn main() {
             all,
         } => doctor::cmd_doctor(areas, *stale_days, *strict, *json, *all),
         Commands::Contracts { json } => contracts::cmd_contracts(*json),
+        Commands::Packet {
+            target,
+            allow,
+            read,
+            shell,
+            out,
+        } => {
+            let (session, id) = target.split();
+            let csv = |s: &Option<String>| -> Vec<String> {
+                s.as_deref()
+                    .map(|v| {
+                        v.split(',')
+                            .map(|x| x.trim().to_string())
+                            .filter(|x| !x.is_empty())
+                            .collect()
+                    })
+                    .unwrap_or_default()
+            };
+            let opts = packet::PacketOptions {
+                allow: csv(allow),
+                read: csv(read),
+                shell: *shell,
+                extra_rules: Vec::new(),
+            };
+            packet::cmd_packet(session, id, &opts, out.as_deref())
+        }
         Commands::Conductor { conductor_cmd } => match conductor_cmd {
             ConductorCommands::Next => conductor::cmd_next(),
             ConductorCommands::Run {

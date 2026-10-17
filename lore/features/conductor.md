@@ -40,7 +40,8 @@ The worker command lines above are examples: agy/Codex flags are unverified for 
 
 ## State
 `~/.lore/runs/<project>/<ticket>.json` (state, attempt, worker, worktree, branch, base, timestamps),
-plus the brief, review brief, verdict and one log per worker call alongside it.
+plus the brief (the `lore packet` for the worktree, LOR-12), review brief, verdict and one log per worker
+call alongside it. A worker with `shell: true` in its config gets a packet that allows shell commands.
 
 ## Edge Cases
 - Unautomatable criteria → `manual` → parked (ticket `blocked`), loop continues; `conductor approve` finishes it.

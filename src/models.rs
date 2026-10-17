@@ -67,6 +67,10 @@ pub struct WorkerConfig {
     pub cmd: String,
     #[serde(default = "default_worker_timeout")]
     pub timeout_secs: u64,
+    /// The worker can run shell commands; its packet says so. Default no:
+    /// headless builders abort on a denied command.
+    #[serde(default)]
+    pub shell: bool,
 }
 
 fn default_worker_timeout() -> u64 {
