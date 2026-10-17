@@ -1,4 +1,5 @@
 mod commands;
+mod contracts;
 mod dashboard;
 mod doctor;
 mod events;
@@ -118,6 +119,11 @@ enum Commands {
         /// Also check ideas/, decisions/, bullpen/ and skills/
         #[arg(long)]
         all: bool,
+    },
+    /// Feature contracts: doc → flows → tests → tickets → status (from feature front matter)
+    Contracts {
+        #[arg(long)]
+        json: bool,
     },
     /// The session log (lore/log/)
     Log {
@@ -637,6 +643,7 @@ fn main() {
             json,
             all,
         } => doctor::cmd_doctor(areas, *stale_days, *strict, *json, *all),
+        Commands::Contracts { json } => contracts::cmd_contracts(*json),
         Commands::Log { log_cmd } => match log_cmd {
             LogCommands::Archive { keep } => doctor::cmd_log_archive(*keep),
         },

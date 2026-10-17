@@ -16,6 +16,8 @@
 //               pubspec.yaml → flutter analyze + test (dart for non-Flutter packages)
 //               wrangler.toml|json|jsonc → wrangler deploy --dry-run (builds, never deploys)
 //   verify    each of the ticket's verify steps (`sh -c`), with its own timeout
+//   linked    for each feature doc listing the ticket: its flows exist, its
+//             checks pass (contracts.rs, LOR-11)
 //
 // Before, a project with no Cargo.toml or package.json printed "No build
 // system detected, skipping" and passed (F1). Now nothing to run is a red
@@ -206,6 +208,26 @@ pub fn inspect(p: &Project, t: &Ticket, say: &dyn Fn(String)) -> anyhow::Result<
                 ),
                 say,
             );
+        }
+
+        // linked: the contracts (feature docs) that list this ticket (LOR-11)
+        let run = |name: &str, cmd: &str, cwd: &str| {
+            say(format!("   … {name}: {cmd}"));
+            run_check(
+                name,
+                "linked",
+                cwd,
+                "sh",
+                &["-c".to_string(), cmd.to_string()],
+                Duration::from_secs(600),
+            )
+        };
+        let linked = crate::contracts::linked_checks(p, &t.id, &run);
+        if !linked.is_empty() {
+            say("\n📜 Contract checks:".into());
+        }
+        for c in linked {
+            push(c, say);
         }
     }
 

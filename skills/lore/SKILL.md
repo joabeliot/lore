@@ -548,6 +548,11 @@ verified_at: <commit hash>                      # last commit at which this file
 | `paths` | Required. Globs relative to the repo root. A file with no `paths` is not code-linked and should not be in a code-linked folder. |
 | `tests` | Optional but expected. Empty means "no tests", say so rather than omitting. |
 | `verified_at` | Required. Full or short commit hash at which you last confirmed the file matches the code. Set it only after actually re-reading the code. Never bump it to "make it current". |
+| `flows` | Optional. F*ML (or other) flow files that exercise this feature; `lore inspect` fails when one is missing. |
+| `tickets` | Optional. Ticket ids implementing it. Makes the doc a **contract** for those tickets. |
+| `checks` | Optional. `"name: command"` — run by `lore inspect` for every ticket in `tickets`, so the done gate covers the contract, not just the ticket's own verify steps. |
+
+`lore contracts` prints each contract: doc → flows → tests (file count) → tickets (status) → checks.
 
 What it enables:
 - **Loading:** an agent editing `lib/presentation/home/stewardship/x.dart` loads the lore files whose `paths` match, rather than guessing from filenames.
