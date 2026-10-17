@@ -292,8 +292,17 @@ pub fn cmd_ticket_add(
     let config: Config = serde_yaml::from_str(&config_content)?;
     let ticket_file_path = &config.ticket;
 
-    let shorthand = &session.shorthand;
-    let mut ticket_file = load_ticket_file(ticket_file_path, shorthand)?;
+    let mut ticket_file = load_ticket_file(ticket_file_path, &session.shorthand)?;
+    let shorthand = effective_shorthand(&session.shorthand, &ticket_file);
+    if shorthand.is_empty() {
+        anyhow::bail!(
+            "no ticket shorthand for this project — set one with `lore edit project {} --shorthand <CODE>`",
+            &uid[..8]
+        );
+    }
+    if ticket_file.shorthand.is_empty() {
+        ticket_file.shorthand = shorthand.clone();
+    }
 
     let ticket_id = format!("{}-{}", shorthand, ticket_file.counter);
     let today = Local::now().date_naive().to_string();
@@ -833,10 +842,33 @@ pub fn cmd_session_attach(wrk_dir: &str) -> anyhow::Result<()> {
     let wrk = wrk_dir.trim_end_matches('/');
     let lore_dir_path = format!("{}/lore", wrk);
 
+    // config.yml travels with the repo, so its paths are whichever machine
+    // last wrote it. Attaching *here* means they must point here — otherwise
+    // every ticket command reads (or silently creates) a ticket.json that
+    // isn't this checkout's. Same rewrite `edit project --wrk-dir` does.
+    let ticket_path = format!("{}/workspace/ticket.json", lore_dir_path);
+
+    // The shorthand comes from the project's own ticket file — it was always
+    // meant to ("will be read from ticket.json"), but nothing read it, so an
+    // attached session minted ids like `-24`.
+    let ticket_file = load_ticket_file(&ticket_path, "")?;
+    let shorthand = if ticket_file.shorthand.is_empty() {
+        shorthand_from_ids(&ticket_file)
+    } else {
+        ticket_file.shorthand.clone()
+    };
+    if shorthand.is_empty() {
+        eprintln!(
+            "Warning: no ticket shorthand found in {} — set one with `lore edit project {} --shorthand <CODE>` before adding tickets",
+            ticket_path,
+            &uid[..8]
+        );
+    }
+
     let session = Session {
         uid: uid.clone(),
         project: config.project.clone(),
-        shorthand: "".to_string(), // Will be read from ticket.json shorthand
+        shorthand,
         description: config.description.clone(),
         working_dir: wrk.to_string(),
         lore_dir: lore_dir_path.clone(),
@@ -850,9 +882,12 @@ pub fn cmd_session_attach(wrk_dir: &str) -> anyhow::Result<()> {
     std::fs::create_dir_all(sessions_dir())?;
     std::fs::write(&session_file, &session_yaml)?;
 
-    // Update config.yml's session field
+    // Update config.yml's session field, and its paths to this checkout
     let mut updated_config = config;
     updated_config.session = uid.clone();
+    updated_config.working_dir = wrk.to_string();
+    updated_config.lore_dir = lore_dir_path.clone();
+    updated_config.ticket = ticket_path;
     let config_yaml = serde_yaml::to_string(&updated_config)?;
     std::fs::write(&config_path, &config_yaml)?;
 
@@ -924,8 +959,12 @@ pub fn cmd_edit_project(
     // Load ticket file for shorthand rename
     let mut ticket_file = load_ticket_file(&config.ticket, &session.shorthand)?;
 
-    // Track old shorthand for renaming
-    let old_shorthand = session.shorthand.clone();
+    // Track old shorthand for renaming — what the ids actually use, which is
+    // the ticket file's, not a possibly-empty session copy.
+    let old_shorthand = match effective_shorthand(&session.shorthand, &ticket_file) {
+        s if s.is_empty() => shorthand_from_ids(&ticket_file),
+        s => s,
+    };
 
     // Update session YAML fields
     if let Some(n) = name {
@@ -977,10 +1016,14 @@ pub fn cmd_edit_project(
         let new_prefix = new_shorthand;
 
         for ticket in &mut ticket_file.tickets {
-            // Replace old prefix in ticket ID, keep the number
-            if ticket.id.starts_with(old_prefix) {
-                let num_part = &ticket.id[old_prefix.len()..]; // e.g., "-1"
-                ticket.id = format!("{}{}", new_prefix, num_part);
+            // Only an id that is exactly `<old>-<number>` is renamed. A bare
+            // `starts_with(old)` matched every id when `old` was empty and
+            // prepended the new prefix to all of them (`FML-1` → `FMLFML-1`).
+            // An id minted with an empty shorthand (`-24`) is renamed too.
+            let Some((prefix, num)) = ticket.id.rsplit_once('-') else { continue };
+            let numeric = !num.is_empty() && num.chars().all(|c| c.is_ascii_digit());
+            if numeric && (prefix == old_prefix.as_str() || prefix.is_empty()) {
+                ticket.id = format!("{}-{}", new_prefix, num);
             }
         }
     }

@@ -252,6 +252,30 @@ pub fn read_config_session(config_path: &str) -> anyhow::Result<String> {
     Ok(config.session)
 }
 
+/// The shorthand ticket ids are minted with. `ticket.json` is the source of
+/// truth — it travels with the repo — and the session's copy is only a
+/// fallback for a project that has no ticket file yet. A session attached on
+/// another machine can carry an empty shorthand; trusting it minted ids like
+/// `-24`.
+pub fn effective_shorthand(session_shorthand: &str, ticket_file: &TicketFile) -> String {
+    if ticket_file.shorthand.is_empty() {
+        session_shorthand.to_string()
+    } else {
+        ticket_file.shorthand.clone()
+    }
+}
+
+/// The shorthand a ticket file's ids already use, when it doesn't say — the
+/// part before the last `-` of an id like `FML-12`. Empty when there are no
+/// tickets to read it from.
+pub fn shorthand_from_ids(ticket_file: &TicketFile) -> String {
+    ticket_file
+        .tickets
+        .iter()
+        .find_map(|t| t.id.rsplit_once('-').map(|(prefix, _)| prefix.to_string()))
+        .unwrap_or_default()
+}
+
 /// Load ticket file, creating default if missing
 pub fn load_ticket_file(ticket_path: &str, shorthand: &str) -> anyhow::Result<TicketFile> {
     match std::fs::read_to_string(ticket_path) {
