@@ -4,3 +4,4 @@ description: Rust CLI for project memory, sessions and tickets for AI-assisted d
 working_dir: /Users/joabeliot/projects/personal/lore
 lore_dir: /Users/joabeliot/projects/personal/lore/lore
 ticket: /Users/joabeliot/projects/personal/lore/lore/workspace/ticket.json
+profile: backend

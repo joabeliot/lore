@@ -30,13 +30,13 @@ cargo clippy -- -D warnings
 ```
 
 ## lore
-- `lore/` is the bible. Load `INDEX.md`, `GUARDRAILS.md`, `CONTEXT.md` every session.
+- `lore/` is the bible. Load `INDEX.md`, `GUARDRAILS.md`, `STATE.md` + latest `log/` entries every session (`lore context` prints them).
 - `lore ticket list` for work; never edit `lore/workspace/ticket.json` by hand.
 - Session: `514ee393` (shorthand LOR)
 
 ## Session Rule
 At the end of every session:
-1. Rewrite the `CONTEXT.md` header with current state
-2. Append a compact log entry (3-5 lines)
+1. Rewrite `lore/STATE.md` with current state
+2. Append a compact entry (3-5 lines) to `lore/log/YYYY-MM.md`
 3. `lore ticket done` only after `lore inspect` passes
 4. Never write to `lore/OG.md` or `lore/MISSION.md`

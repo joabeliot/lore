@@ -1,3 +1,5 @@
+> **Superseded (2026-10-17):** migrated to `STATE.md` + `log/` by `lore migrate`. Kept until JB confirms with `lore migrate --finish --confirm lore`. Do not update this file.
+
 # Context
 
 **Focus:** LOR-8 (8a) done pending JB review: SKILL.md + README now specify shared core + backend/frontend profiles. 8b = LOR-9 (CLI scaffold, migration), 8c = LOR-10 (hook).

@@ -1,14 +1,15 @@
 # lore Index — lore (inception)
 
-**Always load:** `GUARDRAILS.md`, `CONTEXT.md`
+**Profile:** backend (migrated 2026-10-17 with `lore migrate`; `CONTEXT.md` is kept until JB runs `lore migrate --finish --confirm lore`, but `STATE.md` + `log/` are the source of truth now)
+**Always load:** `GUARDRAILS.md`, `STATE.md`, latest entries in `log/` — `lore context` prints them
 
 ## Tier 2 — Load When Relevant
 | File / Dir | Load when |
 |---|---|
 | `workspace/ticket.json` | Use `lore ticket list` — never edit directly |
 | `architecture/overview.md` | Making structural changes (modules, storage, dashboard) |
-| `architecture/models.md` | Touching Session / Ticket / Config structs or on-disk formats |
-| `architecture/apis.md` | Changing CLI surface or dashboard endpoints |
+| `architecture/data/models.md` | Touching Session / Ticket / Config structs or on-disk formats |
+| `apis/main.md` | Changing CLI surface or dashboard endpoints |
 | `decisions/conductor-and-gates.md` | Conductor, gates, event log, resume, dashboard (ADR 0001, findings F1–F9, test plan) |
 | `decisions/agent-orchestration-model.md` | Delegating to agy/Codex/Hermes; worker permissions; why no framework |
 | `features/conductor.md` | Working on `lore conductor` |

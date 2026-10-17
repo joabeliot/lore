@@ -2,3 +2,5 @@
 .DS_Store
 *.swp
 *.swo
+# lore: this machine's notes (accounts, paths) — never committed
+lore/local/
