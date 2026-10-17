@@ -156,7 +156,7 @@ pub fn dirty_files(root: &str) -> Vec<String> {
 
 /// Files under `root`, relative — git's view when it's a repo (tracked plus
 /// untracked-but-not-ignored, so node_modules and build output are skipped).
-fn project_files(root: &str) -> Vec<String> {
+pub fn project_files(root: &str) -> Vec<String> {
     if let Some(s) = git(root, &["ls-files", "-co", "--exclude-standard"]) {
         return s.lines().map(|l| l.to_string()).collect();
     }

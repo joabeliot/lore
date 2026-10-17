@@ -21,7 +21,7 @@ uuid, chrono, regex, anyhow, ureq, tiny_http.
 `Project::resolve` (`src/project.rs`: explicit uuid/prefix, else walk up from cwd to
 `lore/config.yml`; a session registered here is used if one points at that lore dir, but
 isn't required) → paths derived from the config file's real location → `store::update_tickets` (exclusive lock on
-`ticket.json.lock`, read, mutate, temp file + rename). F4 is fixed.
+a file in `~/.lore/locks/` keyed by the ticket file's path; read, mutate, temp file + rename). F4 is fixed.
 
 ## Dashboard
 `lore dashboard --port N` starts an HTTP server serving `dashboard.html` and JSON

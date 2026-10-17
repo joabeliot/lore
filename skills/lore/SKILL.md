@@ -399,6 +399,13 @@ lore migrate --finish --confirm "<project name>" # then removes the originals th
 # Print Tier 1 for the project you're in (what the session-start hook should run)
 lore context [--entries 5] [--for path/to/file]
 
+# Find lore that lies (read-only; --strict exits 1 for CI)
+lore doctor                 # docs: backticked files, `lore` commands, /api/ routes that no longer exist
+                            # tickets: open with no activity for --stale-days (3), or passing the gate but not closed
+                            # state: STATE.md older than the newest log entry; legacy CONTEXT.md; old log months
+lore doctor docs --all      # also ideas/, decisions/, bullpen/, skills/
+lore log archive [--keep 3] # move older log months to log/archive/
+
 # Create from a lore package zip (lore/ folder inside)
 lore create project --unzip /path/to/archive.zip --name "..." --shorthand MYA
 
@@ -545,7 +552,7 @@ verified_at: <commit hash>                      # last commit at which this file
 What it enables:
 - **Loading:** an agent editing `lib/presentation/home/stewardship/x.dart` loads the lore files whose `paths` match, rather than guessing from filenames.
 - **Staleness:** a file is suspect if code under its `paths` changed since `verified_at` (`git log <verified_at>..HEAD -- <paths>`). A code area matched by no file's `paths` is uncovered lore.
-- **`lore doctor`** (not built yet, separate ticket) will automate both checks. Until then, agents do them by hand at session end.
+- **`lore doctor`** checks that backticked files, `lore` commands and `/api/` routes in current-state lore still exist. A line that names something missing on purpose says so: "not written yet", "if present" or "(planned". The `paths`/`verified_at` staleness check is still done by hand at session end.
 
 ---
 

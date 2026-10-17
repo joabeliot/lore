@@ -1,5 +1,6 @@
 mod commands;
 mod dashboard;
+mod doctor;
 mod events;
 mod gate;
 mod inspect;
@@ -101,6 +102,28 @@ enum Commands {
         #[arg(long = "for")]
         for_path: Option<String>,
     },
+    /// Find lore that lies: stale doc references, quiet or finished-but-open tickets, stale STATE.md
+    Doctor {
+        /// Only these areas: docs, tickets, state (default: all)
+        areas: Vec<String>,
+        /// Days without activity before an open ticket counts as stale
+        #[arg(long = "stale-days", default_value = "3")]
+        stale_days: i64,
+        /// Exit 1 when anything is found (for CI / hooks)
+        #[arg(long)]
+        strict: bool,
+        /// Findings as JSON
+        #[arg(long)]
+        json: bool,
+        /// Also check ideas/, decisions/, bullpen/ and skills/
+        #[arg(long)]
+        all: bool,
+    },
+    /// The session log (lore/log/)
+    Log {
+        #[command(subcommand)]
+        log_cmd: LogCommands,
+    },
     /// Show the event log (every state change lore made)
     Events {
         /// Only this project (session uuid or prefix)
@@ -192,6 +215,20 @@ impl TicketTarget {
             _ => unreachable!("clap enforces 1..=2"),
         }
     }
+}
+
+#[derive(Subcommand)]
+enum LogCommands {
+    /// Move log months older than the latest --keep into lore/log/archive/
+    Archive {
+        #[arg(long, default_value = "3")]
+        keep: usize,
+    },
+}
+
+/// The CLI definition, for code that needs to know the commands (doctor).
+pub fn cli_command() -> clap::Command {
+    <Cli as clap::CommandFactory>::command()
 }
 
 #[derive(Subcommand)]
@@ -442,6 +479,7 @@ fn action_of(cmd: &Commands) -> Option<&'static str> {
         },
         Commands::Inspect { .. } => "ticket.inspect",
         Commands::Migrate { dry_run: false, .. } => "project.migrate",
+        Commands::Log { .. } => "log.archive",
         _ => return None,
     })
 }
@@ -592,6 +630,16 @@ fn main() {
             finish,
             confirm,
         } => profile::cmd_migrate(profile.as_deref(), *finish, confirm.as_deref(), *dry_run),
+        Commands::Doctor {
+            areas,
+            stale_days,
+            strict,
+            json,
+            all,
+        } => doctor::cmd_doctor(areas, *stale_days, *strict, *json, *all),
+        Commands::Log { log_cmd } => match log_cmd {
+            LogCommands::Archive { keep } => doctor::cmd_log_archive(*keep),
+        },
         Commands::Context { entries, for_path } => profile::cmd_context(*entries, for_path.as_deref()),
         Commands::Events {
             session,

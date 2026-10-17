@@ -492,6 +492,7 @@ pub fn cmd_ticket_add(
             attempts: 0,
             max_attempts: 0,
             protect_baseline: None,
+            started_head: None,
             review: None,
         };
 
@@ -622,6 +623,10 @@ pub fn cmd_ticket_start(session_arg: Option<&str>, ticket_id: &str, agent: &str)
         // The protected files as they are now are what the builder must keep.
         if !ticket.protect.is_empty() && ticket.protect_baseline.is_none() {
             ticket.protect_baseline = Some(crate::gate::protect_hash(&p.root, &ticket.protect));
+        }
+        let head = crate::gate::current_head(&p.root);
+        if head != "none" && ticket.status != TicketStatus::Done {
+            ticket.started_head.get_or_insert(head);
         }
         ticket.assigned_to = Some(agent.to_string());
         ticket.started_at = Some(today.clone());

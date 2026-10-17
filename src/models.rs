@@ -81,6 +81,9 @@ pub struct Ticket {
     /// `protect` was last set) — the builder must leave it unchanged.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub protect_baseline: Option<String>,
+    /// HEAD when the ticket was started: what "changed while it was open" means.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started_head: Option<String>,
     /// The latest independent review.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub review: Option<Review>,

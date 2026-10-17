@@ -136,6 +136,8 @@ lore session close      Close a session (archived to ~/.lore/archive/sessions/)
 lore session status     Show ticket counts per state
 lore session log        Log a message to a ticket (--ticket when several are active)
 lore events             The event log: every state change, who made it, the outcome
+lore doctor             Stale doc references, quiet or finished-but-open tickets, stale STATE.md
+lore log archive        Move old log months to log/archive/
 lore inspect            Run a ticket's checks + verify steps; writes a record the done gate reads
 lore edit project       Edit project settings
 lore update             Self-update

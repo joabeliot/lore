@@ -112,7 +112,7 @@ pub fn scaffold(lore_dir: &Path, project: &str, profile: Profile) -> anyhow::Res
     let month = today.format("%Y-%m").to_string();
     let mut rows = String::new();
     for (path, when) in profile_rows(profile) {
-        rows.push_str(&format!("| `{path}` | {when} |\n"));
+        rows.push_str(&format!("| `{path}` (not written yet) | {when} |\n"));
     }
     let files: Vec<(String, String)> = vec![
         (
@@ -123,12 +123,13 @@ pub fn scaffold(lore_dir: &Path, project: &str, profile: Profile) -> anyhow::Res
                  ## Tier 2 — Load When Relevant\n| File / Dir | Load when |\n|---|---|\n\
                  | `testing/registry.md` | Writing or reviewing tests |\n\
                  | `references.md` | Looking for docs that live outside lore/ |\n\
-                 | `domain/glossary.md`, `domain/rules/<rule>.md` | Product terms; the behaviour a rule governs |\n\
+                 | `domain/glossary.md`, `domain/rules/<rule>.md` (not written yet) | Product terms; the behaviour a rule governs |\n\
                  | `features/<area>/<flow>.md` | Working on that flow (code-linked) |\n\
                  | `decisions/NNNN-<slug>.md` | Making or revisiting a significant decision |\n\
                  {rows}\n\
-                 Profile folders are created when there is something true to put in them, not before.\n\n\
-                 ## Never Auto-Load\n`OG.md`, `MISSION.md` (human-only) · `sessions/` · `local/` (this machine only, gitignored)\n\n\
+                 Profile files are created when there is something true to put in them, not before; drop the \
+                 \"(not written yet)\" marker when you write one (`lore doctor` skips marked lines).\n\n\
+                 ## Never Auto-Load\n`OG.md`, `MISSION.md` (human-only, if present) · `sessions/` (if present) · `local/` (this machine only, gitignored)\n\n\
                  ## Proposed Additions\n- [none yet]\n"
             ),
         ),

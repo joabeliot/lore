@@ -126,6 +126,21 @@ pub fn cmd_ticket_done(
         Ok(blockers)
     })?;
 
+    // End-of-slice write-back (LOR-16): advice, never a blocker.
+    let gaps = load_ticket_file(&p.ticket_path, &p.shorthand)
+        .ok()
+        .and_then(|tf| tf.tickets.into_iter().find(|t| t.id == ticket_id))
+        .map(|t| crate::doctor::writeback_gaps(&p, &t))
+        .unwrap_or_default();
+    if !gaps.is_empty() {
+        eprintln!(
+            "📝 While {} was open, these weren't updated: {}",
+            ticket_id,
+            gaps.join(", ")
+        );
+        eprintln!("   Write back before the session ends (lore skill: Ending a session).");
+    }
+
     if skipped.is_empty() {
         println!("Completed ticket {}", ticket_id);
     } else {
