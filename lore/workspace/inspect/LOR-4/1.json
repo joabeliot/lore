@@ -1,0 +1,53 @@
+{
+  "n": 1,
+  "ticket": "LOR-4",
+  "at": "2026-10-17T19:15:33.278613+00:00",
+  "head": "f45f0b2d6c0e3445316b88d2cd61ce4f4248a973",
+  "dirty": [],
+  "protect_hash": "",
+  "ok": true,
+  "checks": [
+    {
+      "name": "context decisions/conductor-and-gates.md",
+      "kind": "context",
+      "ok": true,
+      "timed_out": false,
+      "duration_ms": 0,
+      "tail": ""
+    },
+    {
+      "name": "working directory",
+      "kind": "workdir",
+      "ok": true,
+      "timed_out": false,
+      "duration_ms": 0,
+      "tail": ""
+    },
+    {
+      "name": "git repo",
+      "kind": "git",
+      "ok": true,
+      "timed_out": false,
+      "duration_ms": 0,
+      "tail": ""
+    },
+    {
+      "name": "cargo build",
+      "kind": "build",
+      "ok": true,
+      "code": 0,
+      "timed_out": false,
+      "duration_ms": 60,
+      "tail": "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.04s"
+    },
+    {
+      "name": "cargo test",
+      "kind": "build",
+      "ok": true,
+      "code": 0,
+      "timed_out": false,
+      "duration_ms": 3880,
+      "tail": "\ntest result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.40s\n\n\nrunning 11 tests\ntest nothing_to_run_is_red_not_a_pass ... ok\ntest huge_verify_output_does_not_hang_and_is_trimmed_in_the_record ... ok\ntest inspect_is_an_event ... ok\ntest json_output_is_the_record ... ok\ntest a_dirty_tree_is_recorded_and_blocks_done ... ok\ntest the_whole_gate_with_real_inspects ... ok\ntest a_failing_flutter_test_is_red ... ok\ntest plain_dart_packages_use_dart ... ok\ntest flutter_projects_are_analyzed_and_tested ... ok\ntest wrangler_workers_get_a_dry_run_and_their_npm_scripts ... ok\ntest verify_steps_run_in_their_cwd_with_their_timeout ... ok\n\ntest result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.38s\n\n\nrunning 7 tests\ntest attach_reads_the_shorthand_from_ticket_json ... ok\ntest attaching_twice_is_a_no_op ... ok\ntest ticket_add_after_attach_mints_a_prefixed_id ... ok\ntest ticket_add_prefers_ticket_json_over_an_empty_session_shorthand ... ok\ntest attach_leaves_the_committed_config_alone ... ok\ntest editing_the_shorthand_repairs_ids_minted_without_one ... ok\ntest editing_the_shorthand_renames_ids_once ... ok\n\ntest result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s\n\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.03s\n     Running unittests src/main.rs (target/debug/deps/lore-ec6eaddc2e54db5e)\n     Running tests/concurrency.rs (target/debug/deps/concurrency-f7bb166ab9ed2943)\n     Running tests/cwd.rs (target/debug/deps/cwd-055d4d98128ee9b5)\n     Running tests/destructive.rs (target/debug/deps/destructive-9e48790186f0bfdc)\n     Running tests/events.rs (target/debug/deps/events-cb3dfbd7d12c2336)\n     Running tests/gate.rs (target/debug/deps/gate-7c9f36727f5733e6)\n     Running tests/inspect.rs (target/debug/deps/inspect-588916561be295f3)\n     Running tests/shorthand.rs (target/debug/deps/shorthand-817b7dde605a8ba8)"
+    }
+  ]
+}
