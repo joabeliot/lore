@@ -24,7 +24,7 @@ fn ensure_global_dirs() -> anyhow::Result<()> {
 
 // ─── Helper: make a log entry ──────────────────────────────────────────────
 
-fn make_log(event: &str, detail: Option<&str>) -> TicketLog {
+pub(crate) fn make_log(event: &str, detail: Option<&str>) -> TicketLog {
     TicketLog {
         at: chrono::Utc::now().to_rfc3339(),
         event: event.to_string(),
@@ -47,7 +47,7 @@ fn parse_csv(s: Option<&str>) -> Vec<String> {
 
 // ─── Change one ticket under the ticket-file lock ──────────────────────────
 
-fn with_ticket<T>(
+pub(crate) fn with_ticket<T>(
     p: &Project,
     shorthand: &str,
     uid: &str,
@@ -413,6 +413,7 @@ pub fn cmd_ticket_add(
     priority: Option<&str>,
     tags: Option<&str>,
     context: Option<&str>,
+    gate_edit: &crate::ticket_gate::GateEdit,
 ) -> anyhow::Result<()> {
     ensure_global_dirs()?;
     let p = Project::resolve(session_arg)?;
@@ -423,6 +424,14 @@ pub fn cmd_ticket_add(
         Some(s) => s.parse().map_err(|e: String| anyhow::anyhow!(e))?,
         None => TicketStatus::Backlog,
     };
+    // A ticket is born unstarted: anything later goes through its transition
+    // (and `done` through the gate).
+    if !matches!(status_val, TicketStatus::Backlog | TicketStatus::Todo) {
+        anyhow::bail!(
+            "a new ticket starts as backlog or todo, not {} — add it, then move it",
+            status_val
+        );
+    }
 
     let priority_val: Priority = match priority {
         Some(p) => p.parse().map_err(|e: String| anyhow::anyhow!(e))?,
@@ -464,8 +473,17 @@ pub fn cmd_ticket_add(
             started_at: None,
             completed_at: None,
             logs: vec![log_entry],
+            verify: Vec::new(),
+            manual: Vec::new(),
+            protect: Vec::new(),
+            attempts: 0,
+            max_attempts: 0,
+            protect_baseline: None,
+            review: None,
         };
 
+        let mut ticket = ticket;
+        gate_edit.apply(&p.root, &mut ticket)?;
         ticket_file.tickets.push(ticket);
         ticket_file.counter += 1;
         Ok(ticket_id)
@@ -547,6 +565,7 @@ pub fn cmd_ticket_show(session_arg: Option<&str>, ticket_id: &str) -> anyhow::Re
     if let Some(ref c) = ticket.completed_at {
         println!("  Completed At: {}", c);
     }
+    crate::ticket_gate::print_gate(&p, ticket);
     if !ticket.logs.is_empty() {
         println!("  Logs:");
         for log in &ticket.logs {
@@ -565,6 +584,7 @@ pub fn cmd_ticket_schedule(session_arg: Option<&str>, ticket_id: &str) -> anyhow
     let p = Project::resolve(session_arg)?;
     let uid = p.uid.clone();
     with_ticket(&p, &p.shorthand, &uid, ticket_id, |ticket| {
+        crate::gate::check_transition(&ticket.id, &ticket.status, &TicketStatus::Todo)?;
         ticket.status = TicketStatus::Todo;
         ticket.logs.push(make_log("scheduled", None));
         Ok(())
@@ -584,7 +604,12 @@ pub fn cmd_ticket_start(session_arg: Option<&str>, ticket_id: &str, agent: &str)
     crate::events::note_actor(agent);
 
     with_ticket(&p, &p.shorthand, &uid, ticket_id, |ticket| {
+        crate::gate::check_transition(&ticket.id, &ticket.status, &TicketStatus::Inprogress)?;
         ticket.status = TicketStatus::Inprogress;
+        // The protected files as they are now are what the builder must keep.
+        if !ticket.protect.is_empty() && ticket.protect_baseline.is_none() {
+            ticket.protect_baseline = Some(crate::gate::protect_hash(&p.root, &ticket.protect));
+        }
         ticket.assigned_to = Some(agent.to_string());
         ticket.started_at = Some(today.clone());
         ticket.logs.push(make_log("started", Some(agent)));
@@ -595,25 +620,6 @@ pub fn cmd_ticket_start(session_arg: Option<&str>, ticket_id: &str, agent: &str)
         "Started ticket {} (assigned to {}, status -> inprogress)",
         ticket_id, agent
     );
-    Ok(())
-}
-
-// ─── ticket done ────────────────────────────────────────────────────────────
-
-pub fn cmd_ticket_done(session_arg: Option<&str>, ticket_id: &str) -> anyhow::Result<()> {
-    ensure_global_dirs()?;
-    let p = Project::resolve(session_arg)?;
-    let uid = p.uid.clone();
-    let today = Local::now().date_naive().to_string();
-
-    with_ticket(&p, &p.shorthand, &uid, ticket_id, |ticket| {
-        ticket.status = TicketStatus::Done;
-        ticket.completed_at = Some(today);
-        ticket.logs.push(make_log("completed", None));
-        Ok(())
-    })?;
-
-    println!("Completed ticket {}", ticket_id);
     Ok(())
 }
 
@@ -629,11 +635,13 @@ pub fn cmd_ticket_edit(
     tags: Option<&str>,
     status: Option<&str>,
     context: Option<&str>,
+    gate_edit: &crate::ticket_gate::GateEdit,
 ) -> anyhow::Result<()> {
     ensure_global_dirs()?;
     let p = Project::resolve(session_arg)?;
     let uid = p.uid.clone();
     with_ticket(&p, &p.shorthand, &uid, ticket_id, |ticket| {
+        gate_edit.apply(&p.root, ticket)?;
         if let Some(n) = name {
             ticket.name = n.to_string();
         }
@@ -647,7 +655,20 @@ pub fn cmd_ticket_edit(
             ticket.tags = t.split(',').map(|s| s.trim().to_string()).collect();
         }
         if let Some(s) = status {
-            ticket.status = s.parse().map_err(|e: String| anyhow::anyhow!(e))?;
+            let to: TicketStatus = s.parse().map_err(|e: String| anyhow::anyhow!(e))?;
+            if to == TicketStatus::Done {
+                anyhow::bail!(
+                    "`ticket edit --status done` isn't allowed — `lore ticket done {}` runs the gate",
+                    ticket.id
+                );
+            }
+            crate::gate::check_transition(&ticket.id, &ticket.status, &to)?;
+            if to != ticket.status {
+                ticket
+                    .logs
+                    .push(make_log("status", Some(&format!("{} -> {}", ticket.status, to))));
+            }
+            ticket.status = to;
         }
         if let Some(c) = context {
             let new_context: Vec<String> = c

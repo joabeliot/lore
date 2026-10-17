@@ -33,7 +33,7 @@ fn ticket_commands_work_from_a_subfolder_with_just_the_id() {
     assert!(stdout(&show).contains("renamed"), "{}", stdout(&show));
     assert!(stdout(&ok(&["session", "status"])).contains("In Progress: 1"));
     assert!(stdout(&ok(&["recall"])).contains("CWD"));
-    ok(&["ticket", "done", "CWD-1"]);
+    ok(&["ticket", "done", "CWD-1", "--force", "--reason", "cwd test"]);
     assert_eq!(sb.status("CWD-1"), "done");
     assert_eq!(
         sb.ticket("CWD-1")["logs"]

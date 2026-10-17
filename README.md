@@ -127,7 +127,9 @@ lore ticket list        List tickets (filter by status/priority)
 lore ticket show        Show ticket details
 lore ticket schedule    backlog → todo
 lore ticket start       todo → inprogress (assign an agent)
-lore ticket done        inprogress → done
+lore ticket review      Independent review: --approve (→ review) or --changes
+lore ticket approve     Approve a ticket's manual items
+lore ticket done        → done, only if the gate passes (see the lore skill)
 lore ticket edit        Edit ticket fields (context, priority, etc.)
 lore session attach     Register an existing project's lore folder
 lore session close      Close a session (archived to ~/.lore/archive/sessions/)

@@ -27,7 +27,10 @@ fn every_mutating_command_appends_exactly_one_event_and_reads_append_none() {
         (&["recall"], None),
         (&["session", "log", "working on it"], Some("session.log")),
         (&["ticket", "edit", "EVT-1", "--priority", "P0"], Some("ticket.edit")),
-        (&["ticket", "done", "EVT-1"], Some("ticket.done")),
+        (
+            &["ticket", "done", "EVT-1", "--force", "--reason", "test"],
+            Some("ticket.done"),
+        ),
         (&["edit", "project", "--description", "changed"], Some("project.edit")),
     ];
     for (args, action) in steps {
@@ -53,7 +56,10 @@ fn every_mutating_command_appends_exactly_one_event_and_reads_append_none() {
     assert_eq!(start["actor"], "agy", "the --agent is the actor");
     assert_eq!(start["session"], uid.as_str());
     assert_eq!(start["project"], "demo");
-    assert!(all.iter().all(|e| e["result"] == "ok"));
+    for e in &all {
+        let want = if e["action"] == "ticket.done" { "forced" } else { "ok" };
+        assert_eq!(e["result"], want, "{e}");
+    }
     assert!(chrono::DateTime::parse_from_rfc3339(all[0]["ts"].as_str().unwrap()).is_ok());
 }
 

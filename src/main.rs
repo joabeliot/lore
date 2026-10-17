@@ -1,10 +1,12 @@
 mod commands;
 mod dashboard;
 mod events;
+mod gate;
 mod models;
 mod proc;
 mod project;
 mod store;
+mod ticket_gate;
 
 use clap::{Parser, Subcommand};
 
@@ -16,6 +18,7 @@ struct Cli {
 }
 
 #[derive(Subcommand)]
+#[allow(clippy::large_enum_variant)] // parsed once per process
 enum Commands {
     /// Show version information
     Version,
@@ -90,6 +93,54 @@ enum Commands {
         #[arg(long, default_value = "8080")]
         port: u16,
     },
+}
+
+/// Gate fields on `ticket add` / `ticket edit` (LOR-3).
+#[derive(clap::Args, Default)]
+struct GateArgs {
+    /// Verify step, "name: command" (repeatable); `lore inspect` runs it
+    #[arg(long)]
+    verify: Vec<String>,
+    /// Verify step that must be seen failing before it passes (tests written first)
+    #[arg(long = "verify-red")]
+    verify_red: Vec<String>,
+    /// Directory (relative to the project) the added verify steps run in
+    #[arg(long = "verify-cwd")]
+    verify_cwd: Option<String>,
+    /// Timeout in seconds for the added verify steps (default 600)
+    #[arg(long = "verify-timeout")]
+    verify_timeout: Option<u64>,
+    /// Comma-separated globs the builder may not change (replaces; re-baselines)
+    #[arg(long)]
+    protect: Option<String>,
+    /// A criterion only a person can confirm (repeatable)
+    #[arg(long)]
+    manual: Vec<String>,
+    /// Attempts before the ticket is blocked for a human (default 2)
+    #[arg(long = "max-attempts")]
+    max_attempts: Option<u32>,
+    /// Remove all verify steps first
+    #[arg(long = "clear-verify")]
+    clear_verify: bool,
+    /// Remove all manual items first
+    #[arg(long = "clear-manual")]
+    clear_manual: bool,
+}
+
+impl GateArgs {
+    fn edit(&self) -> ticket_gate::GateEdit {
+        ticket_gate::GateEdit {
+            verify: self.verify.clone(),
+            verify_red: self.verify_red.clone(),
+            verify_cwd: self.verify_cwd.clone(),
+            verify_timeout: self.verify_timeout,
+            protect: self.protect.clone(),
+            manual: self.manual.clone(),
+            max_attempts: self.max_attempts,
+            clear_verify: self.clear_verify,
+            clear_manual: self.clear_manual,
+        }
+    }
 }
 
 /// `[SESSION] TICKET`: the session is optional inside a project (LOR-13), so
@@ -170,7 +221,7 @@ enum TicketCommands {
         /// Ticket description
         #[arg(long)]
         desc: Option<String>,
-        /// Ticket status (backlog, todo, inprogress, done)
+        /// Ticket status (backlog or todo)
         #[arg(long)]
         status: Option<String>,
         /// Ticket source
@@ -185,6 +236,8 @@ enum TicketCommands {
         /// Comma-separated context file paths (relative to lore_dir)
         #[arg(long)]
         context: Option<String>,
+        #[command(flatten)]
+        gate: GateArgs,
     },
     /// List tickets
     List {
@@ -216,10 +269,44 @@ enum TicketCommands {
         #[arg(long)]
         agent: String,
     },
-    /// Mark a ticket as done
+    /// Mark a ticket done — runs the gate (inspect, review, manual, protect)
     Done {
         #[command(flatten)]
         target: TicketTarget,
+        /// Skip the gate. Logged loudly as `forced`; needs --reason
+        #[arg(long)]
+        force: bool,
+        /// Why the gate is being skipped (with --force)
+        #[arg(long)]
+        reason: Option<String>,
+    },
+    /// Record an independent review (reviewer must not be the assignee)
+    Review {
+        #[command(flatten)]
+        target: TicketTarget,
+        /// Who reviewed
+        #[arg(long)]
+        reviewer: String,
+        /// Approve: the ticket moves to review, ready for the done gate
+        #[arg(long, conflicts_with = "changes", required_unless_present = "changes")]
+        approve: bool,
+        /// Ask for changes: back to inprogress, one attempt used (blocked at the limit)
+        #[arg(long)]
+        changes: bool,
+        /// What the reviewer found
+        #[arg(long)]
+        notes: Option<String>,
+    },
+    /// Approve a ticket's manual items (all open ones, or --item N)
+    Approve {
+        #[command(flatten)]
+        target: TicketTarget,
+        /// Item number (1-based), repeatable
+        #[arg(long = "item")]
+        items: Vec<usize>,
+        /// Who is approving
+        #[arg(long)]
+        by: String,
     },
     /// Edit a ticket
     Edit {
@@ -243,6 +330,8 @@ enum TicketCommands {
         /// Comma-separated context file paths (relative to lore_dir)
         #[arg(long)]
         context: Option<String>,
+        #[command(flatten)]
+        gate: GateArgs,
     },
 }
 
@@ -308,6 +397,8 @@ fn action_of(cmd: &Commands) -> Option<&'static str> {
             TicketCommands::Schedule { .. } => "ticket.schedule",
             TicketCommands::Start { .. } => "ticket.start",
             TicketCommands::Done { .. } => "ticket.done",
+            TicketCommands::Review { .. } => "ticket.review",
+            TicketCommands::Approve { .. } => "ticket.approve",
             TicketCommands::Edit { .. } => "ticket.edit",
             TicketCommands::List { .. } | TicketCommands::Show { .. } => return None,
         },
@@ -355,6 +446,7 @@ fn main() {
                 priority,
                 tags,
                 context,
+                gate,
             } => commands::cmd_ticket_add(
                 session.as_deref(),
                 name,
@@ -364,6 +456,7 @@ fn main() {
                 priority.as_deref(),
                 tags.as_deref(),
                 context.as_deref(),
+                &gate.edit(),
             ),
             TicketCommands::List {
                 session,
@@ -382,9 +475,23 @@ fn main() {
                 let (session, id) = target.split();
                 commands::cmd_ticket_start(session, id, agent)
             }
-            TicketCommands::Done { target } => {
+            TicketCommands::Done { target, force, reason } => {
                 let (session, id) = target.split();
-                commands::cmd_ticket_done(session, id)
+                ticket_gate::cmd_ticket_done(session, id, *force, reason.as_deref())
+            }
+            TicketCommands::Review {
+                target,
+                reviewer,
+                approve,
+                changes: _,
+                notes,
+            } => {
+                let (session, id) = target.split();
+                ticket_gate::cmd_ticket_review(session, id, reviewer, *approve, notes.as_deref())
+            }
+            TicketCommands::Approve { target, items, by } => {
+                let (session, id) = target.split();
+                ticket_gate::cmd_ticket_approve(session, id, items, by)
             }
             TicketCommands::Edit {
                 target,
@@ -394,6 +501,7 @@ fn main() {
                 tags,
                 status,
                 context,
+                gate,
             } => commands::cmd_ticket_edit(
                 target.split().0,
                 target.split().1,
@@ -403,6 +511,7 @@ fn main() {
                 tags.as_deref(),
                 status.as_deref(),
                 context.as_deref(),
+                &gate.edit(),
             ),
         },
         Commands::Session { session_cmd } => match session_cmd {

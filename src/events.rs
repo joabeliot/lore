@@ -69,6 +69,11 @@ pub fn note_detail(detail: impl Into<String>) {
     DRAFT.with(|d| d.borrow_mut().detail = Some(detail.into()));
 }
 
+/// Overrides the `ok` a successful command would record (e.g. `forced`).
+pub fn note_result(result: &str) {
+    DRAFT.with(|d| d.borrow_mut().result = Some(result.to_string()));
+}
+
 /// Who is acting: `LORE_ACTOR`, else the noted `--agent`, else `$USER`.
 pub fn default_actor() -> String {
     std::env::var("LORE_ACTOR")

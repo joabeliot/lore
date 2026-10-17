@@ -452,10 +452,37 @@ lore ticket edit MYA-1 --context "features/updated.md,architecture/overview.md"
 # Move through lifecycle
 lore ticket schedule MYA-1             # backlog → todo
 lore ticket start MYA-1 --agent agy   # todo → inprogress (with assignment tracking)
-lore ticket done MYA-1                 # inprogress → done
+lore inspect MYA-1                     # runs the checks + verify steps, writes a record
+lore ticket review MYA-1 --reviewer codex --approve   # inprogress → review (not the assignee)
+lore ticket done MYA-1                 # review → done, only if the gate passes
 ```
 
 Tickets are stored in `lore/workspace/ticket.json`. IDs are permanent — shorthand prefix + auto-incrementing number.
+
+**Statuses:** `backlog → todo → inprogress → review → done`, plus `blocked` (needs a human).
+Every change goes through one transition table; `ticket edit --status` can never set `done`.
+
+**The done gate.** `lore ticket done` refuses — and lists why — unless:
+1. the latest `lore inspect` record is green, at the current HEAD, with no uncommitted changes outside `lore/`;
+2. every `red_then_green` verify step was seen failing by an earlier inspect;
+3. the protected files are unchanged since the ticket's baseline;
+4. every manual item is approved;
+5. an `--approve` review by someone other than the assignee exists at the current HEAD.
+
+`lore ticket show MYA-1` prints the remaining blockers. `--force --reason "..."` skips the
+gate but is logged as `forced` on the ticket and in the event log — use it only when a human says so.
+
+**Gate data is written when the ticket is planned** (by the planner, not the builder):
+```sh
+lore ticket add --name "..." \
+  --verify "unit: cargo test" \
+  --verify-red "regression: cargo test issue_17" \   # must be seen red before green
+  --protect "tests/**" \                              # builder may not change these
+  --manual "copy reads well on a phone" \             # a person approves it
+  --max-attempts 2                                    # changes reviews before blocked
+lore ticket review MYA-1 --reviewer codex --changes --notes "..."   # back to inprogress, one attempt used
+lore ticket approve MYA-1 --by jb [--item 2]          # approve manual items
+```
 
 ---
 
@@ -463,7 +490,7 @@ Tickets are stored in `lore/workspace/ticket.json`. IDs are permanent — shorth
 
 ```sh
 lore session status    # Shows ticket counts per state
-lore session log <session> "message"   # Log a message to a ticket
+lore session log "message" [--ticket MYA-1]   # Log to a ticket (--ticket when several are in progress)
 lore session close     # Closes the active session
 ```
 

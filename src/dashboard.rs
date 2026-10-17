@@ -320,7 +320,8 @@ fn get_ticket_counts(ticket_file: &TicketFile) -> (usize, usize, usize, usize, u
         match t.status {
             TicketStatus::Backlog => backlog += 1,
             TicketStatus::Todo => todo += 1,
-            TicketStatus::Inprogress => inprogress += 1,
+            // Review and blocked are still open work; LOR-6 gives them columns.
+            TicketStatus::Inprogress | TicketStatus::Review | TicketStatus::Blocked => inprogress += 1,
             TicketStatus::Done => done += 1,
         }
     }
