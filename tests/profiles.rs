@@ -249,3 +249,21 @@ fn context_for_a_file_loads_the_lore_that_covers_it() {
     assert!(out.contains("# Stewardship flow"), "{out}");
     assert!(!out.contains("# Login"));
 }
+
+#[test]
+fn a_closed_pipe_is_not_a_panic() {
+    let sb = Sandbox::new();
+    assert!(create(&sb, &["--profile", "backend"]).status.success());
+    let out = std::process::Command::new("sh")
+        .arg("-c")
+        .arg(format!("'{}' context | head -n 1", env!("CARGO_BIN_EXE_lore")))
+        .env("HOME", sb.home())
+        .current_dir(sb.repo())
+        .output()
+        .unwrap();
+    assert!(
+        !String::from_utf8_lossy(&out.stderr).contains("panicked"),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}

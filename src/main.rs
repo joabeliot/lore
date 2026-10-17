@@ -447,6 +447,12 @@ fn action_of(cmd: &Commands) -> Option<&'static str> {
 }
 
 fn main() {
+    // Exit quietly when the reader goes away (`lore context | head`) instead
+    // of panicking on a broken pipe — Rust ignores SIGPIPE by default.
+    #[cfg(unix)]
+    unsafe {
+        libc::signal(libc::SIGPIPE, libc::SIG_DFL);
+    }
     let cli = Cli::parse();
     let action = action_of(&cli.command);
 
