@@ -393,14 +393,15 @@ fn build_overview_response() -> anyhow::Result<String> {
             Ok(c) => c,
             Err(_) => continue,
         };
-        let config: Config = match serde_yaml::from_str(&config_content) {
+        let _config: Config = match serde_yaml::from_str(&config_content) {
             Ok(c) => c,
             Err(_) => continue,
         };
-        let ticket_file = match load_ticket_file(&config.ticket, &data.shorthand) {
-            Ok(f) => f,
-            Err(_) => continue,
-        };
+        let ticket_file =
+            match load_ticket_file(&crate::project::ticket_path_beside(&data.config_file), &data.shorthand) {
+                Ok(f) => f,
+                Err(_) => continue,
+            };
 
         let (total, backlog, todo, inprogress, done) = get_ticket_counts(&ticket_file);
         total_tickets += total;
@@ -511,11 +512,14 @@ fn build_projects_response() -> anyhow::Result<String> {
             Ok(c) => c,
             Err(_) => continue,
         };
-        let config: Config = match serde_yaml::from_str(&config_content) {
+        let _config: Config = match serde_yaml::from_str(&config_content) {
             Ok(c) => c,
             Err(_) => continue,
         };
-        let ticket_file = match load_ticket_file(&config.ticket, &session.shorthand) {
+        let ticket_file = match load_ticket_file(
+            &crate::project::ticket_path_beside(&session.config_file),
+            &session.shorthand,
+        ) {
             Ok(f) => f,
             Err(_) => continue,
         };
@@ -572,8 +576,11 @@ fn build_tickets_response(uid: &str) -> anyhow::Result<String> {
     let session = &sessions[&resolved_uid];
 
     let config_content = std::fs::read_to_string(&session.config_file)?;
-    let config: Config = serde_yaml::from_str(&config_content)?;
-    let ticket_file = load_ticket_file(&config.ticket, &session.shorthand)?;
+    let _config: Config = serde_yaml::from_str(&config_content)?;
+    let ticket_file = load_ticket_file(
+        &crate::project::ticket_path_beside(&session.config_file),
+        &session.shorthand,
+    )?;
 
     let project = ProjectSummary {
         uid: session.uid.clone(),
@@ -650,8 +657,11 @@ fn build_project_detail_response(shorthand: &str) -> anyhow::Result<String> {
     // Use first session for config
     let (_uid, first_session) = &project_sessions[0];
     let config_content = std::fs::read_to_string(&first_session.config_file)?;
-    let config: Config = serde_yaml::from_str(&config_content)?;
-    let ticket_file = load_ticket_file(&config.ticket, shorthand)?;
+    let _config: Config = serde_yaml::from_str(&config_content)?;
+    let ticket_file = load_ticket_file(
+        &crate::project::ticket_path_beside(&first_session.config_file),
+        shorthand,
+    )?;
 
     let (total, backlog, todo, inprogress, done) = get_ticket_counts(&ticket_file);
 
@@ -727,8 +737,11 @@ fn build_project_tickets_response(shorthand: &str) -> anyhow::Result<String> {
 
     let (_uid, first_session) = &project_sessions[0];
     let config_content = std::fs::read_to_string(&first_session.config_file)?;
-    let config: Config = serde_yaml::from_str(&config_content)?;
-    let ticket_file = load_ticket_file(&config.ticket, shorthand)?;
+    let _config: Config = serde_yaml::from_str(&config_content)?;
+    let ticket_file = load_ticket_file(
+        &crate::project::ticket_path_beside(&first_session.config_file),
+        shorthand,
+    )?;
 
     let tickets: Vec<TicketSummary> = ticket_file
         .tickets
@@ -794,11 +807,14 @@ fn build_activity_response(limit: usize) -> anyhow::Result<String> {
             Ok(c) => c,
             Err(_) => continue,
         };
-        let config: Config = match serde_yaml::from_str(&config_content) {
+        let _config: Config = match serde_yaml::from_str(&config_content) {
             Ok(c) => c,
             Err(_) => continue,
         };
-        let ticket_file = match load_ticket_file(&config.ticket, &session.shorthand) {
+        let ticket_file = match load_ticket_file(
+            &crate::project::ticket_path_beside(&session.config_file),
+            &session.shorthand,
+        ) {
             Ok(f) => f,
             Err(_) => continue,
         };
@@ -869,11 +885,14 @@ fn build_stats_response() -> anyhow::Result<String> {
             Ok(c) => c,
             Err(_) => continue,
         };
-        let config: Config = match serde_yaml::from_str(&config_content) {
+        let _config: Config = match serde_yaml::from_str(&config_content) {
             Ok(c) => c,
             Err(_) => continue,
         };
-        let ticket_file = match load_ticket_file(&config.ticket, &session.shorthand) {
+        let ticket_file = match load_ticket_file(
+            &crate::project::ticket_path_beside(&session.config_file),
+            &session.shorthand,
+        ) {
             Ok(f) => f,
             Err(_) => continue,
         };

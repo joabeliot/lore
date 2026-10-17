@@ -2,6 +2,7 @@ mod commands;
 mod dashboard;
 mod models;
 mod proc;
+mod project;
 mod store;
 
 use clap::{Parser, Subcommand};
@@ -24,8 +25,8 @@ enum Commands {
     },
     /// Recall project session info
     Recall {
-        /// UUID or prefix
-        input: String,
+        /// UUID or prefix (default: the project you're in)
+        input: Option<String>,
         /// Output as JSON
         #[arg(long)]
         json: bool,
@@ -52,10 +53,8 @@ enum Commands {
     },
     /// Inspect a ticket in a session (context, build, git checks)
     Inspect {
-        /// Session UUID or prefix
-        input: String,
-        /// Ticket ID (e.g., DRS-1)
-        ticket_id: String,
+        #[command(flatten)]
+        target: TicketTarget,
     },
     /// Edit project settings
     Edit {
@@ -75,6 +74,28 @@ enum Commands {
         #[arg(long, default_value = "8080")]
         port: u16,
     },
+}
+
+/// `[SESSION] TICKET`: the session is optional inside a project (LOR-13), so
+/// `lore ticket done FML-3` works and `lore ticket done 594f FML-3` still does.
+#[derive(clap::Args)]
+struct TicketTarget {
+    /// [SESSION] TICKET_ID
+    #[arg(num_args = 1..=2, required = true, value_names = ["SESSION", "TICKET_ID"])]
+    args: Vec<String>,
+    /// Session UUID or prefix (instead of the positional one)
+    #[arg(long = "session")]
+    session: Option<String>,
+}
+
+impl TicketTarget {
+    fn split(&self) -> (Option<&str>, &str) {
+        match self.args.as_slice() {
+            [session, id] => (Some(session.as_str()), id.as_str()),
+            [id] => (self.session.as_deref(), id.as_str()),
+            _ => unreachable!("clap enforces 1..=2"),
+        }
+    }
 }
 
 #[derive(Subcommand)]
@@ -163,41 +184,31 @@ enum TicketCommands {
     },
     /// Show ticket details
     Show {
-        /// Session UUID or prefix
-        session: Option<String>,
-        /// Ticket ID (e.g., DRS-1)
-        ticket_id: String,
+        #[command(flatten)]
+        target: TicketTarget,
     },
     /// Schedule a ticket (set status to todo)
     Schedule {
-        /// Session UUID or prefix
-        session: Option<String>,
-        /// Ticket ID
-        ticket_id: String,
+        #[command(flatten)]
+        target: TicketTarget,
     },
     /// Start working on a ticket
     Start {
-        /// Session UUID or prefix
-        session: Option<String>,
-        /// Ticket ID
-        ticket_id: String,
+        #[command(flatten)]
+        target: TicketTarget,
         /// Agent name
         #[arg(long)]
         agent: String,
     },
     /// Mark a ticket as done
     Done {
-        /// Session UUID or prefix
-        session: Option<String>,
-        /// Ticket ID
-        ticket_id: String,
+        #[command(flatten)]
+        target: TicketTarget,
     },
     /// Edit a ticket
     Edit {
-        /// Session UUID or prefix
-        session: Option<String>,
-        /// Ticket ID
-        ticket_id: String,
+        #[command(flatten)]
+        target: TicketTarget,
         /// New name
         #[arg(long)]
         name: Option<String>,
@@ -223,13 +234,13 @@ enum TicketCommands {
 enum SessionCommands {
     /// Close a session (delete session file)
     Close {
-        /// UUID or prefix
-        input: String,
+        /// UUID or prefix (default: the project you're in)
+        input: Option<String>,
     },
     /// Show session status with ticket counts
     Status {
-        /// UUID or prefix
-        input: String,
+        /// UUID or prefix (default: the project you're in)
+        input: Option<String>,
     },
     /// Attach to an existing project by creating a session
     Attach {
@@ -239,10 +250,9 @@ enum SessionCommands {
     },
     /// Log a message to the active ticket in a session
     Log {
-        /// Session UUID or prefix
-        input: String,
-        /// Message to log
-        message: String,
+        /// [SESSION] MESSAGE — the session is optional inside a project
+        #[arg(num_args = 1..=2, required = true, value_names = ["SESSION", "MESSAGE"])]
+        args: Vec<String>,
     },
 }
 
@@ -250,8 +260,8 @@ enum SessionCommands {
 enum EditCommands {
     /// Edit project settings
     Project {
-        /// Session UUID or prefix
-        input: String,
+        /// Session UUID or prefix (default: the project you're in)
+        input: Option<String>,
         /// New project name
         #[arg(long)]
         name: Option<String>,
@@ -281,7 +291,7 @@ fn main() {
                 shorthand,
             } => commands::cmd_create_project(unzip.clone(), name, description, wrk_dir, shorthand),
         },
-        Commands::Recall { input, json } => commands::cmd_recall(input, *json),
+        Commands::Recall { input, json } => commands::cmd_recall(input.as_deref(), *json),
         Commands::List { list_cmd } => match list_cmd {
             ListCommands::Projects => commands::cmd_list_projects(),
         },
@@ -315,19 +325,24 @@ fn main() {
                 status,
                 priority,
             } => commands::cmd_ticket_list(session.as_deref(), status.as_deref(), priority.as_deref()),
-            TicketCommands::Show { session, ticket_id } => commands::cmd_ticket_show(session.as_deref(), ticket_id),
-            TicketCommands::Schedule { session, ticket_id } => {
-                commands::cmd_ticket_schedule(session.as_deref(), ticket_id)
+            TicketCommands::Show { target } => {
+                let (session, id) = target.split();
+                commands::cmd_ticket_show(session, id)
             }
-            TicketCommands::Start {
-                session,
-                ticket_id,
-                agent,
-            } => commands::cmd_ticket_start(session.as_deref(), ticket_id, agent),
-            TicketCommands::Done { session, ticket_id } => commands::cmd_ticket_done(session.as_deref(), ticket_id),
+            TicketCommands::Schedule { target } => {
+                let (session, id) = target.split();
+                commands::cmd_ticket_schedule(session, id)
+            }
+            TicketCommands::Start { target, agent } => {
+                let (session, id) = target.split();
+                commands::cmd_ticket_start(session, id, agent)
+            }
+            TicketCommands::Done { target } => {
+                let (session, id) = target.split();
+                commands::cmd_ticket_done(session, id)
+            }
             TicketCommands::Edit {
-                session,
-                ticket_id,
+                target,
                 name,
                 desc,
                 priority,
@@ -335,8 +350,8 @@ fn main() {
                 status,
                 context,
             } => commands::cmd_ticket_edit(
-                session.as_deref(),
-                ticket_id,
+                target.split().0,
+                target.split().1,
                 name.as_deref(),
                 desc.as_deref(),
                 priority.as_deref(),
@@ -346,12 +361,19 @@ fn main() {
             ),
         },
         Commands::Session { session_cmd } => match session_cmd {
-            SessionCommands::Close { input } => commands::cmd_session_close(input),
-            SessionCommands::Status { input } => commands::cmd_session_status(input),
+            SessionCommands::Close { input } => commands::cmd_session_close(input.as_deref()),
+            SessionCommands::Status { input } => commands::cmd_session_status(input.as_deref()),
             SessionCommands::Attach { wrk_dir } => commands::cmd_session_attach(wrk_dir),
-            SessionCommands::Log { input, message } => commands::cmd_session_log(input, message),
+            SessionCommands::Log { args } => match args.as_slice() {
+                [session, message] => commands::cmd_session_log(Some(session), message),
+                [message] => commands::cmd_session_log(None, message),
+                _ => unreachable!("clap enforces 1..=2"),
+            },
         },
-        Commands::Inspect { input, ticket_id } => commands::cmd_inspect(input, ticket_id),
+        Commands::Inspect { target } => {
+            let (session, id) = target.split();
+            commands::cmd_inspect(session, id)
+        }
         Commands::Edit { edit_cmd } => match edit_cmd {
             EditCommands::Project {
                 input,
@@ -360,7 +382,7 @@ fn main() {
                 shorthand,
                 wrk_dir,
             } => commands::cmd_edit_project(
-                input,
+                input.as_deref(),
                 name.as_deref(),
                 description.as_deref(),
                 shorthand.as_deref(),

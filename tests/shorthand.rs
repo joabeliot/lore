@@ -54,19 +54,28 @@ fn attach_reads_the_shorthand_from_ticket_json() {
 }
 
 #[test]
-fn attach_points_config_at_this_checkout() {
+fn attach_leaves_the_committed_config_alone() {
+    // config.yml is committed; rewriting it on attach dirtied every clone.
     let sb = Sandbox::new();
     sb.cloned_from_elsewhere();
-    sb.attach();
-    let config = read(&sb.repo().join("lore/config.yml"));
-    assert!(
-        !config.contains("someone-else"),
-        "config.yml still points at the other machine:\n{config}"
-    );
-    assert!(
-        config.contains(sb.ticket_json().to_str().unwrap()),
-        "config.yml:\n{config}"
-    );
+    let before = read(&sb.repo().join("lore/config.yml"));
+    let uid = sb.attach();
+    assert_eq!(read(&sb.repo().join("lore/config.yml")), before);
+    // …and the project's own uuid names it here too.
+    assert_eq!(uid, "00000000-0000-0000-0000-000000000000");
+    // Ticket commands still act on this checkout, not /Users/someone-else.
+    sb.lore(&["ticket", "add", "--session", &uid[..8], "--name", "here"]);
+    assert_eq!(sb.ids().last().unwrap(), "FML-3");
+}
+
+#[test]
+fn attaching_twice_is_a_no_op() {
+    let sb = Sandbox::new();
+    sb.cloned_from_elsewhere();
+    let first = sb.attach();
+    let second = sb.attach();
+    assert_eq!(first, second);
+    assert_eq!(std::fs::read_dir(sb.home().join(".lore/sessions")).unwrap().count(), 1);
 }
 
 #[test]

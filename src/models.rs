@@ -229,28 +229,10 @@ pub fn find_session(sessions: &SessionMap, input: &str) -> anyhow::Result<String
     anyhow::bail!("No session found matching '{}'", input)
 }
 
-/// Find lore/config.yml by walking up from cwd
-pub fn find_config_from_cwd() -> Option<String> {
-    let cwd = std::env::current_dir().ok()?;
-    let mut dir = cwd.as_path();
-
-    loop {
-        let config_path = dir.join("lore").join("config.yml");
-        if config_path.exists() {
-            return Some(config_path.to_string_lossy().to_string());
-        }
-        {
-            let p = dir.parent()?;
-            dir = p
-        }
-    }
-}
-
-/// Read config file and get session UUID
-pub fn read_config_session(config_path: &str) -> anyhow::Result<String> {
+/// Read and parse a lore/config.yml.
+pub fn read_config(config_path: &str) -> anyhow::Result<Config> {
     let content = std::fs::read_to_string(config_path)?;
-    let config: Config = serde_yaml::from_str(&content)?;
-    Ok(config.session)
+    Ok(serde_yaml::from_str(&content)?)
 }
 
 /// The shorthand ticket ids are minted with. `ticket.json` is the source of

@@ -21,7 +21,7 @@ curl -fsSL https://raw.githubusercontent.com/joabeliot/lore/main/install.sh | ba
 2. Run `lore recall` from inside the project to load context
 3. Use `lore ticket list` to see what needs doing
 4. Use `lore ticket start <id> --agent <your-name>` when you begin work
-5. Use `lore inspect <session> <id>` before marking done (pre-PR gate)
+5. Use `lore inspect <id>` before marking done (pre-PR gate)
 6. Use `lore ticket done <id>` when you finish
 
 ### If you're being asked questions about this repo:

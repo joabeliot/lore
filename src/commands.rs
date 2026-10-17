@@ -1,5 +1,6 @@
 use crate::models::*;
 use crate::proc::run_cmd;
+use crate::project::Project;
 use crate::store::{atomic_write, update_tickets};
 use chrono::Local;
 use std::io::Read;
@@ -31,30 +32,6 @@ fn make_log(event: &str, detail: Option<&str>) -> TicketLog {
     }
 }
 
-// ─── Resolve session: try --session, then cwd config ────────────────────────
-
-pub fn resolve_session(session_arg: Option<&str>) -> anyhow::Result<String> {
-    let sessions = load_all_sessions()?;
-
-    match session_arg {
-        Some(input) => find_session(&sessions, input),
-        None => {
-            // Try cwd/parent config
-            match find_config_from_cwd() {
-                Some(config_path) => {
-                    let uid = read_config_session(&config_path)?;
-                    find_session(&sessions, &uid)
-                }
-                None => {
-                    anyhow::bail!(
-                        "No session specified. Use --session <UUID|prefix> or run from a project directory with lore/config.yml"
-                    )
-                }
-            }
-        }
-    }
-}
-
 // ─── Parse comma-separated list ────────────────────────────────────────────
 
 fn parse_csv(s: Option<&str>) -> Vec<String> {
@@ -71,13 +48,13 @@ fn parse_csv(s: Option<&str>) -> Vec<String> {
 // ─── Change one ticket under the ticket-file lock ──────────────────────────
 
 fn with_ticket<T>(
-    config: &Config,
+    p: &Project,
     shorthand: &str,
     uid: &str,
     ticket_id: &str,
     f: impl FnOnce(&mut Ticket) -> anyhow::Result<T>,
 ) -> anyhow::Result<T> {
-    update_tickets(&config.ticket, shorthand, |ticket_file| {
+    update_tickets(&p.ticket_path, shorthand, |ticket_file| {
         let ticket = ticket_file
             .tickets
             .iter_mut()
@@ -209,23 +186,36 @@ pub fn cmd_create_project(
 
 // ─── recall ─────────────────────────────────────────────────────────────────
 
-pub fn cmd_recall(input: &str, json_output: bool) -> anyhow::Result<()> {
+pub fn cmd_recall(input: Option<&str>, json_output: bool) -> anyhow::Result<()> {
     ensure_global_dirs()?;
-    let sessions = load_all_sessions()?;
-    let uid = find_session(&sessions, input)?;
-    let session = &sessions[&uid];
+    let p = Project::resolve(input)?;
+    let shorthand = effective_shorthand(&p.shorthand, &load_ticket_file(&p.ticket_path, &p.shorthand)?);
 
     if json_output {
-        println!("{}", serde_json::to_string_pretty(session)?);
+        let v = serde_json::json!({
+            "uid": p.uid,
+            "project": p.name,
+            "shorthand": shorthand,
+            "description": p.description,
+            "working_dir": p.root,
+            "lore_dir": p.lore_dir,
+            "config_file": p.config_file,
+            "registered": p.session.is_some(),
+            "created_at": p.session.as_ref().map(|s| s.created_at.to_string()),
+        });
+        println!("{}", serde_json::to_string_pretty(&v)?);
     } else {
-        println!("Session: {}", uid);
-        println!("  Project:     {}", session.project);
-        println!("  Shorthand:   {}", session.shorthand);
-        println!("  Description: {}", session.description);
-        println!("  Working Dir: {}", session.working_dir);
-        println!("  Lore Dir:    {}", session.lore_dir);
-        println!("  Config:      {}", session.config_file);
-        println!("  Created:     {}", session.created_at);
+        println!("Session: {}", p.uid);
+        println!("  Project:     {}", p.name);
+        println!("  Shorthand:   {}", shorthand);
+        println!("  Description: {}", p.description);
+        println!("  Working Dir: {}", p.root);
+        println!("  Lore Dir:    {}", p.lore_dir);
+        println!("  Config:      {}", p.config_file);
+        match &p.session {
+            Some(s) => println!("  Created:     {}", s.created_at),
+            None => println!("  Registered:  no (lore session attach --wrk-dir {})", p.root),
+        }
     }
     Ok(())
 }
@@ -422,12 +412,8 @@ pub fn cmd_ticket_add(
     context: Option<&str>,
 ) -> anyhow::Result<()> {
     ensure_global_dirs()?;
-    let uid = resolve_session(session_arg)?;
-    let sessions = load_all_sessions()?;
-    let session = &sessions[&uid];
-
-    let config_content = std::fs::read_to_string(&session.config_file)?;
-    let config: Config = serde_yaml::from_str(&config_content)?;
+    let p = Project::resolve(session_arg)?;
+    let uid = p.uid.clone();
     let today = Local::now().date_naive().to_string();
 
     let status_val: TicketStatus = match status {
@@ -445,8 +431,8 @@ pub fn cmd_ticket_add(
 
     // Read, number and write under one lock, so parallel adds can't mint the
     // same id or drop each other's ticket (F4).
-    let ticket_id = update_tickets(&config.ticket, &session.shorthand, |ticket_file| {
-        let shorthand = effective_shorthand(&session.shorthand, ticket_file);
+    let ticket_id = update_tickets(&p.ticket_path, &p.shorthand, |ticket_file| {
+        let shorthand = effective_shorthand(&p.shorthand, ticket_file);
         if shorthand.is_empty() {
             anyhow::bail!(
                 "no ticket shorthand for this project — set one with `lore edit project {} --shorthand <CODE>`",
@@ -493,13 +479,9 @@ pub fn cmd_ticket_list(
     priority_filter: Option<&str>,
 ) -> anyhow::Result<()> {
     ensure_global_dirs()?;
-    let uid = resolve_session(session_arg)?;
-    let sessions = load_all_sessions()?;
-    let session = &sessions[&uid];
-
-    let config_content = std::fs::read_to_string(&session.config_file)?;
-    let config: Config = serde_yaml::from_str(&config_content)?;
-    let mut ticket_file = load_ticket_file(&config.ticket, &session.shorthand)?;
+    let p = Project::resolve(session_arg)?;
+    let uid = p.uid.clone();
+    let mut ticket_file = load_ticket_file(&p.ticket_path, &p.shorthand)?;
 
     // Filter
     if let Some(status_str) = status_filter {
@@ -516,7 +498,7 @@ pub fn cmd_ticket_list(
         return Ok(());
     }
 
-    println!("Tickets in session {} ({}):", uid, session.project);
+    println!("Tickets in session {} ({}):", uid, p.name);
     for t in &ticket_file.tickets {
         let assigned = t.assigned_to.as_deref().unwrap_or("-");
         println!(
@@ -531,13 +513,9 @@ pub fn cmd_ticket_list(
 
 pub fn cmd_ticket_show(session_arg: Option<&str>, ticket_id: &str) -> anyhow::Result<()> {
     ensure_global_dirs()?;
-    let uid = resolve_session(session_arg)?;
-    let sessions = load_all_sessions()?;
-    let session = &sessions[&uid];
-
-    let config_content = std::fs::read_to_string(&session.config_file)?;
-    let config: Config = serde_yaml::from_str(&config_content)?;
-    let ticket_file = load_ticket_file(&config.ticket, &session.shorthand)?;
+    let p = Project::resolve(session_arg)?;
+    let uid = p.uid.clone();
+    let ticket_file = load_ticket_file(&p.ticket_path, &p.shorthand)?;
 
     let ticket = ticket_file
         .tickets
@@ -580,13 +558,9 @@ pub fn cmd_ticket_show(session_arg: Option<&str>, ticket_id: &str) -> anyhow::Re
 
 pub fn cmd_ticket_schedule(session_arg: Option<&str>, ticket_id: &str) -> anyhow::Result<()> {
     ensure_global_dirs()?;
-    let uid = resolve_session(session_arg)?;
-    let sessions = load_all_sessions()?;
-    let session = &sessions[&uid];
-
-    let config_content = std::fs::read_to_string(&session.config_file)?;
-    let config: Config = serde_yaml::from_str(&config_content)?;
-    with_ticket(&config, &session.shorthand, &uid, ticket_id, |ticket| {
+    let p = Project::resolve(session_arg)?;
+    let uid = p.uid.clone();
+    with_ticket(&p, &p.shorthand, &uid, ticket_id, |ticket| {
         ticket.status = TicketStatus::Todo;
         ticket.logs.push(make_log("scheduled", None));
         Ok(())
@@ -600,15 +574,11 @@ pub fn cmd_ticket_schedule(session_arg: Option<&str>, ticket_id: &str) -> anyhow
 
 pub fn cmd_ticket_start(session_arg: Option<&str>, ticket_id: &str, agent: &str) -> anyhow::Result<()> {
     ensure_global_dirs()?;
-    let uid = resolve_session(session_arg)?;
-    let sessions = load_all_sessions()?;
-    let session = &sessions[&uid];
-
-    let config_content = std::fs::read_to_string(&session.config_file)?;
-    let config: Config = serde_yaml::from_str(&config_content)?;
+    let p = Project::resolve(session_arg)?;
+    let uid = p.uid.clone();
     let today = Local::now().date_naive().to_string();
 
-    with_ticket(&config, &session.shorthand, &uid, ticket_id, |ticket| {
+    with_ticket(&p, &p.shorthand, &uid, ticket_id, |ticket| {
         ticket.status = TicketStatus::Inprogress;
         ticket.assigned_to = Some(agent.to_string());
         ticket.started_at = Some(today.clone());
@@ -627,15 +597,11 @@ pub fn cmd_ticket_start(session_arg: Option<&str>, ticket_id: &str, agent: &str)
 
 pub fn cmd_ticket_done(session_arg: Option<&str>, ticket_id: &str) -> anyhow::Result<()> {
     ensure_global_dirs()?;
-    let uid = resolve_session(session_arg)?;
-    let sessions = load_all_sessions()?;
-    let session = &sessions[&uid];
-
-    let config_content = std::fs::read_to_string(&session.config_file)?;
-    let config: Config = serde_yaml::from_str(&config_content)?;
+    let p = Project::resolve(session_arg)?;
+    let uid = p.uid.clone();
     let today = Local::now().date_naive().to_string();
 
-    with_ticket(&config, &session.shorthand, &uid, ticket_id, |ticket| {
+    with_ticket(&p, &p.shorthand, &uid, ticket_id, |ticket| {
         ticket.status = TicketStatus::Done;
         ticket.completed_at = Some(today);
         ticket.logs.push(make_log("completed", None));
@@ -660,13 +626,9 @@ pub fn cmd_ticket_edit(
     context: Option<&str>,
 ) -> anyhow::Result<()> {
     ensure_global_dirs()?;
-    let uid = resolve_session(session_arg)?;
-    let sessions = load_all_sessions()?;
-    let session = &sessions[&uid];
-
-    let config_content = std::fs::read_to_string(&session.config_file)?;
-    let config: Config = serde_yaml::from_str(&config_content)?;
-    with_ticket(&config, &session.shorthand, &uid, ticket_id, |ticket| {
+    let p = Project::resolve(session_arg)?;
+    let uid = p.uid.clone();
+    with_ticket(&p, &p.shorthand, &uid, ticket_id, |ticket| {
         if let Some(n) = name {
             ticket.name = n.to_string();
         }
@@ -705,11 +667,11 @@ pub fn cmd_ticket_edit(
 
 // ─── session close ──────────────────────────────────────────────────────────
 
-pub fn cmd_session_close(input: &str) -> anyhow::Result<()> {
+pub fn cmd_session_close(input: Option<&str>) -> anyhow::Result<()> {
     ensure_global_dirs()?;
-    let sessions = load_all_sessions()?;
-    let uid = find_session(&sessions, input)?;
-    let session = &sessions[&uid];
+    let p = Project::resolve(input)?;
+    let session = p.require_session()?;
+    let uid = session.uid.clone();
 
     let session_file = format!("{}/{}.yml", sessions_dir(), uid);
     std::fs::remove_file(&session_file)?;
@@ -720,15 +682,11 @@ pub fn cmd_session_close(input: &str) -> anyhow::Result<()> {
 
 // ─── session status ─────────────────────────────────────────────────────────
 
-pub fn cmd_session_status(input: &str) -> anyhow::Result<()> {
+pub fn cmd_session_status(input: Option<&str>) -> anyhow::Result<()> {
     ensure_global_dirs()?;
-    let sessions = load_all_sessions()?;
-    let uid = find_session(&sessions, input)?;
-    let session = &sessions[&uid];
-
-    let config_content = std::fs::read_to_string(&session.config_file)?;
-    let config: Config = serde_yaml::from_str(&config_content)?;
-    let ticket_file = load_ticket_file(&config.ticket, &session.shorthand)?;
+    let p = Project::resolve(input)?;
+    let uid = p.uid.clone();
+    let ticket_file = load_ticket_file(&p.ticket_path, &p.shorthand)?;
 
     let total = ticket_file.tickets.len();
     let backlog = ticket_file
@@ -752,10 +710,12 @@ pub fn cmd_session_status(input: &str) -> anyhow::Result<()> {
         .filter(|t| t.status == TicketStatus::Done)
         .count();
 
-    println!("Session: {} ({})", uid, session.project);
-    println!("  Description: {}", session.description);
-    println!("  Shorthand:   {}", session.shorthand);
-    println!("  Created:     {}", session.created_at);
+    println!("Session: {} ({})", uid, p.name);
+    println!("  Description: {}", p.description);
+    println!("  Shorthand:   {}", effective_shorthand(&p.shorthand, &ticket_file));
+    if let Some(s) = &p.session {
+        println!("  Created:     {}", s.created_at);
+    }
     println!("  Tickets:");
     println!("    Total:      {}", total);
     println!("    Backlog:    {}", backlog);
@@ -768,15 +728,11 @@ pub fn cmd_session_status(input: &str) -> anyhow::Result<()> {
 
 // ─── inspect ────────────────────────────────────────────────────────────────
 
-pub fn cmd_inspect(input: &str, ticket_id: &str) -> anyhow::Result<()> {
+pub fn cmd_inspect(input: Option<&str>, ticket_id: &str) -> anyhow::Result<()> {
     ensure_global_dirs()?;
-    let sessions = load_all_sessions()?;
-    let uid = find_session(&sessions, input)?;
-    let session = &sessions[&uid];
-
-    let config_content = std::fs::read_to_string(&session.config_file)?;
-    let config: Config = serde_yaml::from_str(&config_content)?;
-    let ticket_file = load_ticket_file(&config.ticket, &session.shorthand)?;
+    let p = Project::resolve(input)?;
+    let uid = p.uid.clone();
+    let ticket_file = load_ticket_file(&p.ticket_path, &p.shorthand)?;
 
     let ticket = ticket_file
         .tickets
@@ -784,12 +740,12 @@ pub fn cmd_inspect(input: &str, ticket_id: &str) -> anyhow::Result<()> {
         .find(|t| t.id == ticket_id)
         .ok_or_else(|| anyhow::anyhow!("Ticket '{}' not found in session {}", ticket_id, uid))?;
 
-    let lore_dir = &session.lore_dir;
-    let working_dir = &session.working_dir;
+    let lore_dir = &p.lore_dir;
+    let working_dir = &p.root;
     let mut all_ok = true;
 
     // Header
-    println!("🔍 Inspecting {} in project '{}'", ticket.id, session.project);
+    println!("🔍 Inspecting {} in project '{}'", ticket.id, p.name);
     println!("   Working dir: {}", working_dir);
     println!();
 
@@ -942,28 +898,36 @@ pub fn cmd_version() -> anyhow::Result<()> {
 pub fn cmd_session_attach(wrk_dir: &str) -> anyhow::Result<()> {
     ensure_global_dirs()?;
 
-    let config_path = format!("{}/lore/config.yml", wrk_dir.trim_end_matches('/'));
-    let config_file_path = Path::new(&config_path);
+    let wrk_path = std::fs::canonicalize(wrk_dir).unwrap_or_else(|_| Path::new(wrk_dir).to_path_buf());
+    let lore_dir = wrk_path.join("lore");
+    let config_path = lore_dir.join("config.yml");
+    if !config_path.exists() {
+        anyhow::bail!("No lore/config.yml found in {}", wrk_dir);
+    }
+    let config = read_config(&config_path.to_string_lossy())?;
 
-    if !config_file_path.exists() {
-        eprintln!("Error: No lore/config.yml found in {}", wrk_dir);
-        std::process::exit(1);
+    // Already registered here for this checkout: nothing to do.
+    let sessions = load_all_sessions()?;
+    if let Ok(p) = Project::from_lore_dir(&lore_dir, &sessions) {
+        if let Some(s) = &p.session {
+            println!(
+                "Attached session {} to project '{}' in {} (already registered)",
+                s.uid, s.project, s.working_dir
+            );
+            return Ok(());
+        }
     }
 
-    let content = std::fs::read_to_string(config_file_path)?;
-    let config: Config = serde_yaml::from_str(&content)?;
-
-    let uid = uuid::Uuid::new_v4().to_string();
+    // The project's own uuid, so the same id names it on every machine —
+    // unless this machine already uses it for another checkout.
+    let uid = if !config.session.is_empty() && !sessions.contains_key(&config.session) {
+        config.session.clone()
+    } else {
+        uuid::Uuid::new_v4().to_string()
+    };
     let today = chrono::Local::now().date_naive();
-
-    let wrk = wrk_dir.trim_end_matches('/');
-    let lore_dir_path = format!("{}/lore", wrk);
-
-    // config.yml travels with the repo, so its paths are whichever machine
-    // last wrote it. Attaching *here* means they must point here — otherwise
-    // every ticket command reads (or silently creates) a ticket.json that
-    // isn't this checkout's. Same rewrite `edit project --wrk-dir` does.
-    let ticket_path = format!("{}/workspace/ticket.json", lore_dir_path);
+    let wrk = wrk_path.to_string_lossy().to_string();
+    let ticket_path = lore_dir.join("workspace/ticket.json").to_string_lossy().to_string();
 
     // The shorthand comes from the project's own ticket file — it was always
     // meant to ("will be read from ticket.json"), but nothing read it, so an
@@ -987,45 +951,27 @@ pub fn cmd_session_attach(wrk_dir: &str) -> anyhow::Result<()> {
         project: config.project.clone(),
         shorthand,
         description: config.description.clone(),
-        working_dir: wrk.to_string(),
-        lore_dir: lore_dir_path.clone(),
-        config_file: config_path.clone(),
+        working_dir: wrk.clone(),
+        lore_dir: lore_dir.to_string_lossy().to_string(),
+        config_file: config_path.to_string_lossy().to_string(),
         created_at: today,
     };
-
-    // Save session file
     let session_yaml = serde_yaml::to_string(&session)?;
-    let session_file = format!("{}/{}.yml", sessions_dir(), uid);
-    std::fs::create_dir_all(sessions_dir())?;
-    atomic_write(&session_file, session_yaml.as_bytes())?;
+    atomic_write(format!("{}/{}.yml", sessions_dir(), uid), session_yaml.as_bytes())?;
 
-    // Update config.yml's session field, and its paths to this checkout
-    let mut updated_config = config;
-    updated_config.session = uid.clone();
-    updated_config.working_dir = wrk.to_string();
-    updated_config.lore_dir = lore_dir_path.clone();
-    updated_config.ticket = ticket_path;
-    let config_yaml = serde_yaml::to_string(&updated_config)?;
-    atomic_write(&config_path, config_yaml.as_bytes())?;
-
-    println!(
-        "Attached session {} to project '{}' in {}",
-        uid, updated_config.project, wrk
-    );
+    // config.yml is committed: it is not rewritten. Paths are worked out from
+    // where it is, so the other machine's paths inside it don't matter (LOR-7).
+    println!("Attached session {} to project '{}' in {}", uid, config.project, wrk);
     Ok(())
 }
 
 // ─── session log ─────────────────────────────────────────────────────────────
 
-pub fn cmd_session_log(input: &str, message: &str) -> anyhow::Result<()> {
+pub fn cmd_session_log(input: Option<&str>, message: &str) -> anyhow::Result<()> {
     ensure_global_dirs()?;
-    let sessions = load_all_sessions()?;
-    let uid = find_session(&sessions, input)?;
-    let session = &sessions[&uid];
-
-    let config_content = std::fs::read_to_string(&session.config_file)?;
-    let config: Config = serde_yaml::from_str(&config_content)?;
-    let logged = update_tickets(&config.ticket, &session.shorthand, |ticket_file| {
+    let p = Project::resolve(input)?;
+    let uid = p.uid.clone();
+    let logged = update_tickets(&p.ticket_path, &p.shorthand, |ticket_file| {
         if ticket_file.tickets.is_empty() {
             return Ok(None);
         }
@@ -1057,23 +1003,22 @@ pub fn cmd_session_log(input: &str, message: &str) -> anyhow::Result<()> {
 // ─── edit project ────────────────────────────────────────────────────────────
 
 pub fn cmd_edit_project(
-    input: &str,
+    input: Option<&str>,
     name: Option<&str>,
     description: Option<&str>,
     shorthand: Option<&str>,
     wrk_dir: Option<&str>,
 ) -> anyhow::Result<()> {
     ensure_global_dirs()?;
-    let sessions = load_all_sessions()?;
-    let uid = find_session(&sessions, input)?;
-    let session = &sessions[&uid];
+    let p = Project::resolve(input)?;
+    let session = p.require_session()?;
+    let uid = session.uid.clone();
 
     let mut changes: Vec<String> = Vec::new();
 
     // Read config.yml
-    let config_content = std::fs::read_to_string(&session.config_file)?;
-    let mut config: Config = serde_yaml::from_str(&config_content)?;
-    let ticket_path_before = config.ticket.clone();
+    let mut config: Config = read_config(&p.config_file)?;
+    let ticket_path_before = p.ticket_path.clone();
 
     // Update session YAML fields
     if let Some(n) = name {
@@ -1121,10 +1066,10 @@ pub fn cmd_edit_project(
     // If shorthand changed, rename all ticket IDs — under the ticket lock, at
     // the ticket file's current path (before a --wrk-dir move rewrites it).
     if let Some(new_shorthand) = shorthand {
-        update_tickets(&ticket_path_before, &session.shorthand, |ticket_file| {
+        update_tickets(&ticket_path_before, &p.shorthand, |ticket_file| {
             // What the ids actually use: the ticket file's shorthand, not a
             // possibly-empty session copy.
-            let old_shorthand = match effective_shorthand(&session.shorthand, ticket_file) {
+            let old_shorthand = match effective_shorthand(&p.shorthand, ticket_file) {
                 s if s.is_empty() => shorthand_from_ids(ticket_file),
                 s => s,
             };

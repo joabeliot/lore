@@ -398,7 +398,12 @@ lore create project --unzip /path/to/archive.zip --name "..." --shorthand MYA
 # List all project sessions
 lore list projects
 
+# Inside a project the session is optional: lore walks up from the cwd to the
+# nearest lore/config.yml, like git. Outside one, name it: `lore ticket done 4cdf MYA-1`
+# or `--session 4cdf`. A clone that was never attached on this machine works too.
+
 # Print project context (readable or --json)
+lore recall
 lore recall <uuid-prefix>
 lore recall 4cdf --json
 

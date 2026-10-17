@@ -15,8 +15,9 @@ uuid, chrono, regex, anyhow, ureq, tiny_http.
 - Skills in `skills/` are installed into agent skill dirs by `install.sh`.
 
 ## Data flow
-`resolve_session` (explicit prefix, else walk up from cwd to `lore/config.yml`)
-→ load session yml → load config → `store::update_tickets` (exclusive lock on
+`Project::resolve` (`src/project.rs`: explicit uuid/prefix, else walk up from cwd to
+`lore/config.yml`; a session registered here is used if one points at that lore dir, but
+isn't required) → paths derived from the config file's real location → `store::update_tickets` (exclusive lock on
 `ticket.json.lock`, read, mutate, temp file + rename). F4 is fixed.
 
 ## Dashboard

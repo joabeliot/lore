@@ -111,7 +111,7 @@ e.g. lore/architecture/models.md, lore/features/payment-instruments.md
 
 --- ON COMPLETION ---
 1. Run `lore ticket done [ID]` to mark the ticket complete
-2. Run `lore inspect <session> [ID]` as the pre-PR gate — verify before reporting back
+2. Run `lore inspect [ID]` as the pre-PR gate — verify before reporting back
 3. Append a log entry to lore/CONTEXT.md:
    ### YYYY-MM-DD — [Conductor] / [your-name]
    [2-3 sentence summary of what was done]
@@ -128,7 +128,7 @@ e.g. lore/architecture/models.md, lore/features/payment-instruments.md
 ## Sub-Agent Completion
 
 When a sub-agent reports back, verify they did all five:
-- [ ] Ran `lore inspect <session> <ID>` (pre-PR gate)
+- [ ] Ran `lore inspect <ID>` (pre-PR gate)
 - [ ] Ran `lore ticket done <ID>` to mark task complete
 - [ ] Appended CONTEXT.md log entry with correct attribution format
 - [ ] Updated any feature, decision, or testing files touched
