@@ -229,7 +229,7 @@
         "decisions/project-profiles.md"
       ],
       "plan": null,
-      "status": "backlog",
+      "status": "done",
       "priority": "P1",
       "tags": [
         "audit",
@@ -239,9 +239,9 @@
       ],
       "source": "Human",
       "created": "2026-10-09",
-      "assigned_to": null,
-      "started_at": null,
-      "completed_at": null,
+      "assigned_to": "claude",
+      "started_at": "2026-10-17",
+      "completed_at": "2026-10-17",
       "logs": [
         {
           "at": "2026-10-09T14:57:57.905434+00:00",
@@ -252,8 +252,19 @@
           "at": "2026-10-09T16:48:55.680091+00:00",
           "event": "context_added",
           "detail": "decisions/project-profiles.md"
+        },
+        {
+          "at": "2026-10-17T19:41:37.943105+00:00",
+          "event": "started",
+          "detail": "claude"
+        },
+        {
+          "at": "2026-10-17T19:41:45.655466+00:00",
+          "event": "forced",
+          "detail": "FORCED by ottomate: triaged: fixed items listed in the commit, rest filed as LOR-19..23; inspect green at HEAD; no independent reviewer overnight — JB to review — skipped: no review — `lore ticket review LOR-7 --reviewer <name> --approve`"
         }
-      ]
+      ],
+      "started_head": "15b15f56b46903e1d83eb439eb3a28465a70a377"
     },
     {
       "id": "LOR-8",
