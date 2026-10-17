@@ -134,7 +134,8 @@ fn classify(span: &str) -> Option<Token> {
         return None;
     }
     if s.starts_with("/api/") {
-        return Some(Token::Route(s.to_string()));
+        // `/api/ticket?session=&id=`: the route is the path.
+        return Some(Token::Route(s.split('?').next().unwrap_or(s).to_string()));
     }
     if s.starts_with('/') || s.starts_with('~') {
         return None; // machine paths: not this project's files
@@ -612,6 +613,7 @@ mod tests {
             Some(Token::Command(vec!["inspect".into()]))
         );
         assert_eq!(classify("/api/overview"), Some(Token::Route("/api/overview".into())));
+        assert_eq!(classify("/api/ticket?session=&id="), Some(Token::Route("/api/ticket".into())));
         for skip in [
             "features/<area>/<flow>.md",
             "log/YYYY-MM.md",

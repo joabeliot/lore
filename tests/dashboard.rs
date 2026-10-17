@@ -33,9 +33,11 @@ fn serve(sb: &Sandbox) -> Server {
         .stdout(std::process::Stdio::null())
         .spawn()
         .unwrap();
+    // Owned by Server from here, so Drop kills and reaps it on every path.
+    let server = Server { child, port };
     for _ in 0..100 {
         if TcpStream::connect(("127.0.0.1", port)).is_ok() {
-            return Server { child, port };
+            return server;
         }
         std::thread::sleep(Duration::from_millis(50));
     }
