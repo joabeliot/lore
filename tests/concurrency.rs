@@ -66,7 +66,11 @@ fn a_reader_never_sees_a_half_written_file() {
     let leftovers: Vec<_> = std::fs::read_dir(sb.repo().join("lore/workspace"))
         .unwrap()
         .map(|e| e.unwrap().file_name().to_string_lossy().to_string())
-        .filter(|n| n.contains(".tmp."))
+        .filter(|n| n.contains(".tmp.") || n.ends_with(".lock"))
         .collect();
-    assert!(leftovers.is_empty(), "{leftovers:?}");
+    assert!(leftovers.is_empty(), "nothing extra in the repo: {leftovers:?}");
+    assert!(
+        sb.home().join(".lore/locks").exists(),
+        "the lock lives under ~/.lore/locks"
+    );
 }
