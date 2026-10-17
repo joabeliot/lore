@@ -1,4 +1,5 @@
 mod commands;
+mod conductor;
 mod contracts;
 mod dashboard;
 mod doctor;
@@ -125,6 +126,11 @@ enum Commands {
         #[arg(long)]
         json: bool,
     },
+    /// Run the build loop: worktree → builder → inspect → independent reviewer → gate
+    Conductor {
+        #[command(subcommand)]
+        conductor_cmd: ConductorCommands,
+    },
     /// The session log (lore/log/)
     Log {
         #[command(subcommand)]
@@ -221,6 +227,47 @@ impl TicketTarget {
             _ => unreachable!("clap enforces 1..=2"),
         }
     }
+}
+
+#[derive(Subcommand)]
+enum ConductorCommands {
+    /// Show the ticket `run` would take next
+    Next,
+    /// Work todo tickets until none are left, the call cap is hit, or STOP is set
+    Run {
+        /// Only this ticket
+        #[arg(long)]
+        ticket: Option<String>,
+        /// Stop after one ticket
+        #[arg(long)]
+        once: bool,
+        /// Worker calls allowed in this run (default: conductor.max_calls, 20)
+        #[arg(long = "max-calls")]
+        max_calls: Option<u32>,
+    },
+    /// Continue runs a crash, STOP or the call cap interrupted
+    Resume,
+    /// Runs, their state and attempts
+    Status {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Halt runs before their next step (this project, or --all)
+    Stop {
+        /// Lift the STOP instead
+        #[arg(long)]
+        clear: bool,
+        /// Every project (~/.lore/STOP)
+        #[arg(long)]
+        all: bool,
+    },
+    /// Approve a parked ticket's manual items and finish it through the gate
+    Approve {
+        ticket: String,
+        /// Who is approving
+        #[arg(long)]
+        by: String,
+    },
 }
 
 #[derive(Subcommand)]
@@ -486,6 +533,12 @@ fn action_of(cmd: &Commands) -> Option<&'static str> {
         Commands::Inspect { .. } => "ticket.inspect",
         Commands::Migrate { dry_run: false, .. } => "project.migrate",
         Commands::Log { .. } => "log.archive",
+        Commands::Conductor { conductor_cmd } => match conductor_cmd {
+            ConductorCommands::Stop { .. } => "conductor.stop",
+            ConductorCommands::Approve { .. } => "conductor.approve",
+            // run/resume record one event per step themselves
+            _ => return None,
+        },
         _ => return None,
     })
 }
@@ -644,6 +697,18 @@ fn main() {
             all,
         } => doctor::cmd_doctor(areas, *stale_days, *strict, *json, *all),
         Commands::Contracts { json } => contracts::cmd_contracts(*json),
+        Commands::Conductor { conductor_cmd } => match conductor_cmd {
+            ConductorCommands::Next => conductor::cmd_next(),
+            ConductorCommands::Run {
+                ticket,
+                once,
+                max_calls,
+            } => conductor::cmd_run(ticket.as_deref(), *once, *max_calls, false),
+            ConductorCommands::Resume => conductor::cmd_resume(false),
+            ConductorCommands::Status { json } => conductor::cmd_status(*json),
+            ConductorCommands::Stop { clear, all } => conductor::cmd_stop(*clear, *all),
+            ConductorCommands::Approve { ticket, by } => conductor::cmd_approve(ticket, by),
+        },
         Commands::Log { log_cmd } => match log_cmd {
             LogCommands::Archive { keep } => doctor::cmd_log_archive(*keep),
         },

@@ -500,6 +500,21 @@ lore ticket approve MYA-1 --by jb [--item 2]          # approve manual items
 
 ---
 
+#### Conductor (build loop)
+
+```sh
+lore conductor next                  # the ticket run would take
+lore conductor run [--once]          # worktree → builder → inspect → reviewer → gate, per todo ticket
+lore conductor status                # runs, states, attempts
+lore conductor stop [--clear]        # halt before the next step
+lore conductor resume                # continue after a crash, STOP or the call cap
+lore conductor approve MYA-1 --by jb # approve a parked ticket's manual items and finish it
+```
+Workers are configured under `conductor:` in `lore/config.yml`; see `lore/features/conductor.md` in the
+lore repo. Nothing is pushed or merged — a done ticket is a `lore/<id>` branch for a person to PR.
+
+---
+
 #### Session Commands
 
 ```sh

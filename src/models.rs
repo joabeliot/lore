@@ -29,6 +29,48 @@ pub struct Config {
     /// backend | frontend (LOR-9). Absent on legacy projects.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profile: Option<String>,
+    /// Workers for `lore conductor` (LOR-5). Absent until configured.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conductor: Option<ConductorConfig>,
+}
+
+/// `conductor:` in lore/config.yml.
+///
+/// ```yaml
+/// conductor:
+///   builder: agy
+///   reviewer: codex
+///   max_calls: 20
+///   workers:
+///     agy:   { cmd: "agy --print --print-timeout 1500 \"$(cat {brief})\"", timeout_secs: 1800 }
+///     codex: { cmd: "codex exec \"$(cat {brief})\"", timeout_secs: 900 }
+/// ```
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ConductorConfig {
+    pub builder: String,
+    pub reviewer: String,
+    /// Worker calls (builder + reviewer) allowed in one `conductor run`.
+    #[serde(default = "default_max_calls")]
+    pub max_calls: u32,
+    pub workers: std::collections::BTreeMap<String, WorkerConfig>,
+}
+
+fn default_max_calls() -> u32 {
+    20
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct WorkerConfig {
+    /// Run with `sh -c` in the ticket's worktree. Placeholders: {brief},
+    /// {worktree}, {ticket}, {verdict}, {attempt}, {role} — also exported as
+    /// LORE_BRIEF, LORE_WORKTREE, LORE_TICKET, LORE_VERDICT, LORE_ATTEMPT, LORE_ROLE.
+    pub cmd: String,
+    #[serde(default = "default_worker_timeout")]
+    pub timeout_secs: u64,
+}
+
+fn default_worker_timeout() -> u64 {
+    1800
 }
 
 // ─── Ticket ─────────────────────────────────────────────────────────────────

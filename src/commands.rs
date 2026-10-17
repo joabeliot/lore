@@ -141,6 +141,7 @@ pub fn cmd_create_project(
         lore_dir: lore_dir_path.clone(),
         ticket: lore_dir.ticket_path(),
         profile: profile.map(|p| p.to_string()),
+        conductor: None,
     };
 
     let config_yaml = serde_yaml::to_string(&config)?;
