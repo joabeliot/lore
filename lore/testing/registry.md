@@ -6,6 +6,7 @@
 | Atomic + locked writes (F4) | `src/store.rs` | unit | temp-file + rename leaves no temp files; failed update writes nothing; 16 threads lose no increments |
 | Parallel CLI writes (F4) | `tests/concurrency.rs` | integration | 20 parallel `ticket add` processes → 20 tickets, unique ids, counter 21 (old binary: 17/20); a reader never sees a torn file |
 | Process runner (F8) | `src/proc.rs` | unit | 5 MB of output completes; timeout kills grandchildren; a background straggler doesn't hang a finished command; exit codes; missing program |
+| Destructive commands (LOR-18) | `tests/destructive.rs` | integration | delete keeps lore/; purge refuses without the exact project name (non-TTY needs `--confirm`), then moves lore/ to `~/.lore/trash/`; create refuses an existing project (nothing written, no 2nd session); keeps a config-less ticket file; refuses a contradicting shorthand |
 | Shorthands after attach | `tests/shorthand.rs` | integration | attach reads shorthand from ticket.json, points config at this checkout; ids minted/renamed correctly |
 
 ## Harness

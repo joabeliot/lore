@@ -101,11 +101,42 @@ pub fn cmd_create_project(
     let lore_dir_path = format!("{}/lore", wrk_dir.trim_end_matches('/'));
     let lore_dir = LoreDir::new(&lore_dir_path);
 
+    // Never on top of an existing project (LOR-18): this used to write a fresh,
+    // empty ticket.json over the real one.
+    if Path::new(&lore_dir.config_path()).exists() {
+        anyhow::bail!(
+            "{} already has a lore project (lore/config.yml exists). Nothing was changed.\n\
+             To use it on this machine: lore session attach --wrk-dir {}",
+            wrk_dir,
+            wrk_dir
+        );
+    }
+    // A ticket file without a config is kept; its shorthand must agree.
+    let existing_tickets = Path::new(&lore_dir.ticket_path()).exists();
+    if existing_tickets {
+        let tf = load_ticket_file(&lore_dir.ticket_path(), "")?;
+        let theirs = if tf.shorthand.is_empty() {
+            shorthand_from_ids(&tf)
+        } else {
+            tf.shorthand.clone()
+        };
+        if !theirs.is_empty() && theirs != shorthand {
+            anyhow::bail!(
+                "{} already holds {} ticket(s) with shorthand {}; re-run with --shorthand {} to keep them. Nothing was changed.",
+                lore_dir.ticket_path(),
+                tf.tickets.len(),
+                theirs,
+                theirs
+            );
+        }
+    }
+
     if let Some(zip_path) = unzip {
-        // Unzip an existing project structure
+        // Unzip an existing project structure; -n never overwrites a file
+        // that's already there.
         lore_dir.create_structure()?;
         let status = std::process::Command::new("unzip")
-            .arg("-o")
+            .arg("-n")
             .arg(&zip_path)
             .arg("-d")
             .arg(lore_dir.workspace_path())
@@ -149,15 +180,27 @@ pub fn cmd_create_project(
     let session_file = format!("{}/{}.yml", sessions_dir(), uid);
     atomic_write(&session_file, session_yaml.as_bytes())?;
 
-    // Create empty ticket.json
-    let ticket_file = TicketFile {
-        shorthand: shorthand.to_string(),
-        tickets: Vec::new(),
-        counter: 1,
-    };
-    crate::store::save_ticket_file(&lore_dir.ticket_path(), &ticket_file)?;
+    // An empty ticket.json, unless one is already there.
+    if existing_tickets {
+        update_tickets(&lore_dir.ticket_path(), shorthand, |tf| {
+            if tf.shorthand.is_empty() {
+                tf.shorthand = shorthand.to_string();
+            }
+            Ok(())
+        })?;
+    } else {
+        let ticket_file = TicketFile {
+            shorthand: shorthand.to_string(),
+            tickets: Vec::new(),
+            counter: 1,
+        };
+        crate::store::save_ticket_file(&lore_dir.ticket_path(), &ticket_file)?;
+    }
 
     println!("Created project '{}' in {}", name, wrk_dir);
+    if existing_tickets {
+        println!("Kept the existing tickets in {}", lore_dir.ticket_path());
+    }
     println!("Session UUID: {}", uid);
     println!("Shorthand: {}", shorthand);
 
@@ -290,22 +333,78 @@ pub fn cmd_list_projects() -> anyhow::Result<()> {
 
 // ─── delete project ─────────────────────────────────────────────────────────
 
-pub fn cmd_delete_project(input: &str) -> anyhow::Result<()> {
+/// Unregister a project from this machine. Its lore/ stays where it is — the
+/// docs always said so, and it used to be deleted outright (LOR-18). With
+/// `purge`, lore/ moves to ~/.lore/trash/ once the project name is confirmed.
+pub fn cmd_delete_project(input: &str, purge: bool, confirm: Option<&str>) -> anyhow::Result<()> {
     ensure_global_dirs()?;
     let sessions = load_all_sessions()?;
     let uid = find_session(&sessions, input)?;
     let session = &sessions[&uid];
 
-    // Remove session file
+    let mut trashed: Option<std::path::PathBuf> = None;
+    if purge && Path::new(&session.lore_dir).exists() {
+        let typed = match confirm {
+            Some(c) => c.to_string(),
+            None if std::io::IsTerminal::is_terminal(&std::io::stdin()) => {
+                eprint!(
+                    "This moves {} to ~/.lore/trash/. Type the project name ({}) to confirm: ",
+                    session.lore_dir, session.project
+                );
+                let mut line = String::new();
+                std::io::stdin().read_line(&mut line)?;
+                line.trim().to_string()
+            }
+            None => anyhow::bail!(
+                "--purge moves {} to the trash; confirm with --confirm {:?}. Nothing was changed.",
+                session.lore_dir,
+                session.project
+            ),
+        };
+        if typed != session.project {
+            anyhow::bail!(
+                "'{}' is not the project name ({}). Nothing was changed.",
+                typed,
+                session.project
+            );
+        }
+        let trash = format!("{}/trash", lore_home());
+        std::fs::create_dir_all(&trash)?;
+        let dest = Path::new(&trash).join(format!(
+            "{}-{}-{}",
+            session.project,
+            &uid[..8],
+            chrono::Utc::now().format("%Y%m%dT%H%M%SZ")
+        ));
+        move_dir(Path::new(&session.lore_dir), &dest)?;
+        trashed = Some(dest);
+    }
+
     let session_file = format!("{}/{}.yml", sessions_dir(), uid);
     std::fs::remove_file(&session_file)?;
 
-    // Remove project lore dir
-    if Path::new(&session.lore_dir).exists() {
-        std::fs::remove_dir_all(&session.lore_dir)?;
+    println!("Unregistered project '{}' ({}) from this machine", session.project, uid);
+    match trashed {
+        Some(dest) => println!("Moved {} to {}", session.lore_dir, dest.display()),
+        None => println!("Kept {} — the project's lore files are untouched", session.lore_dir),
     }
+    Ok(())
+}
 
-    println!("Deleted project '{}' ({})", session.project, uid);
+/// rename, falling back to copy + remove across filesystems.
+fn move_dir(from: &Path, to: &Path) -> anyhow::Result<()> {
+    if std::fs::rename(from, to).is_ok() {
+        return Ok(());
+    }
+    let status = std::process::Command::new("cp").arg("-R").arg(from).arg(to).status()?;
+    if !status.success() {
+        anyhow::bail!(
+            "could not copy {} to {}; nothing was removed",
+            from.display(),
+            to.display()
+        );
+    }
+    std::fs::remove_dir_all(from)?;
     Ok(())
 }
 

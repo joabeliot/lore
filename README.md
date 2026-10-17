@@ -121,7 +121,7 @@ The `lore` CLI bridges these two — it reads your session to know which project
 lore create project     Create a new project session
 lore recall             Print project context (human or --json)
 lore list projects      List all registered sessions
-lore delete project     Remove a session
+lore delete project     Unregister a project here (lore/ kept; --purge trashes it)
 lore ticket add         Add a ticket (auto-incrementing ID)
 lore ticket list        List tickets (filter by status/priority)
 lore ticket show        Show ticket details

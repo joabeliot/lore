@@ -408,8 +408,10 @@ lore session attach --wrk-dir <path>
 # Edit project settings
 lore edit project <uuid-prefix> [--name] [--description] [--shorthand] [--wrk-dir]
 
-# Delete a session (keeps project files)
+# Unregister a project from this machine (its lore/ is kept)
 lore delete project <uuid-prefix>
+# ...and move its lore/ to ~/.lore/trash/ (asks for the project name, or --confirm <name>)
+lore delete project <uuid-prefix> --purge
 
 # Self-update the CLI binary
 lore update

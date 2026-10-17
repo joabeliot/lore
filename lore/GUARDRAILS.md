@@ -30,10 +30,11 @@ standard than the projects it guards.
 - Event/log timestamps are UTC RFC 3339.
 - Session identity is the UUID; prefixes are accepted wherever a session is taken.
 
-## Data-loss hazards in the CLI today (LOR-7): do not trigger these on real projects
-- `lore delete project` deletes the whole `lore/` folder with no prompt (docs claim it keeps project files).
-- Re-running `lore create project` on an existing project silently empties its ticket list.
-- Commit or back up `lore/` before running any of these, and never run them on this repo's own `lore/`.
+## Data-loss hazards
+Fixed in LOR-18: `delete project` keeps `lore/` (`--purge` moves it to `~/.lore/trash/`
+after the project name is confirmed); `create project` refuses an existing project and
+never overwrites a ticket file. Still: never run destructive commands on this repo's
+own `lore/`, and commit `lore/` before experimenting.
 
 ## Known issues being fixed (see decisions/conductor-and-gates.md, F1–F9)
 inspect passes vacuously on non-Cargo/npm projects; `done` ungated; non-atomic ticket writes; `run_cmd` output-pipe hang; dashboard binds 0.0.0.0; zero tests.

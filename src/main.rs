@@ -107,10 +107,16 @@ enum ListCommands {
 
 #[derive(Subcommand)]
 enum DeleteCommands {
-    /// Delete a project
+    /// Unregister a project from this machine (its lore/ files are kept)
     Project {
         /// UUID or prefix
         input: String,
+        /// Also move the project's lore/ folder to ~/.lore/trash/
+        #[arg(long)]
+        purge: bool,
+        /// The project name, confirming --purge without a prompt
+        #[arg(long)]
+        confirm: Option<String>,
     },
 }
 
@@ -280,7 +286,9 @@ fn main() {
             ListCommands::Projects => commands::cmd_list_projects(),
         },
         Commands::Delete { delete_cmd } => match delete_cmd {
-            DeleteCommands::Project { input } => commands::cmd_delete_project(input),
+            DeleteCommands::Project { input, purge, confirm } => {
+                commands::cmd_delete_project(input, *purge, confirm.as_deref())
+            }
         },
         Commands::Ticket { ticket_cmd } => match ticket_cmd {
             TicketCommands::Add {
