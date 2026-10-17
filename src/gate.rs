@@ -141,7 +141,6 @@ pub fn current_head(root: &str) -> String {
 
 /// Uncommitted paths, ignoring lore/ itself — ticket and log updates are
 /// expected to be pending while a ticket is being closed.
-#[allow(dead_code)] // inspect records it (LOR-4)
 pub fn dirty_files(root: &str) -> Vec<String> {
     git(root, &["status", "--porcelain", "--untracked-files=all"])
         .map(|s| {

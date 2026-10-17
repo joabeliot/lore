@@ -136,7 +136,7 @@ lore session close      Close a session (archived to ~/.lore/archive/sessions/)
 lore session status     Show ticket counts per state
 lore session log        Log a message to a ticket (--ticket when several are active)
 lore events             The event log: every state change, who made it, the outcome
-lore inspect            Pre-PR gate — verify context, build, tests
+lore inspect            Run a ticket's checks + verify steps; writes a record the done gate reads
 lore edit project       Edit project settings
 lore update             Self-update
 ```

@@ -20,7 +20,6 @@ pub struct ProcResult {
     pub timed_out: bool,
     /// stdout then stderr, lossily decoded.
     pub output: String,
-    #[allow(dead_code)] // recorded by inspect's verify steps (LOR-4)
     pub duration_ms: u64,
 }
 
@@ -127,24 +126,6 @@ fn kill_group(pid: u32) {
 #[cfg(not(unix))]
 fn kill_group(_pid: u32) {}
 
-/// The old interface: Ok(output) on exit 0, Err(output or reason) otherwise.
-pub fn run_cmd(cwd: &str, program: &str, args: &[&str], timeout_secs: Option<u64>) -> Result<String, String> {
-    let r = run(cwd, program, args, Duration::from_secs(timeout_secs.unwrap_or(120)))?;
-    if r.timed_out {
-        Err(format!(
-            "Command timed out after {}s: {} {:?}\n{}",
-            timeout_secs.unwrap_or(120),
-            program,
-            args,
-            r.tail(40)
-        ))
-    } else if r.success() {
-        Ok(r.output)
-    } else {
-        Err(r.output)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -196,7 +177,5 @@ mod tests {
         assert_eq!(r.code, Some(3));
         assert_eq!(r.output.trim(), "nope");
         assert!(run(".", "definitely-not-a-program-xyz", &[], Duration::from_secs(5)).is_err());
-        assert!(run_cmd(".", "sh", &["-c", "exit 1"], Some(5)).is_err());
-        assert_eq!(run_cmd(".", "sh", &["-c", "echo hi"], Some(5)).unwrap(), "hi\n");
     }
 }

@@ -2,6 +2,7 @@ mod commands;
 mod dashboard;
 mod events;
 mod gate;
+mod inspect;
 mod models;
 mod proc;
 mod project;
@@ -59,6 +60,9 @@ enum Commands {
     Inspect {
         #[command(flatten)]
         target: TicketTarget,
+        /// Print the record as JSON instead of the readable report
+        #[arg(long)]
+        json: bool,
     },
     /// Edit project settings
     Edit {
@@ -408,6 +412,7 @@ fn action_of(cmd: &Commands) -> Option<&'static str> {
             SessionCommands::Log { .. } => "session.log",
             SessionCommands::Status { .. } => return None,
         },
+        Commands::Inspect { .. } => "ticket.inspect",
         _ => return None,
     })
 }
@@ -524,9 +529,9 @@ fn main() {
                 _ => unreachable!("clap enforces 1..=2"),
             },
         },
-        Commands::Inspect { target } => {
+        Commands::Inspect { target, json } => {
             let (session, id) = target.split();
-            commands::cmd_inspect(session, id)
+            inspect::cmd_inspect(session, id, *json)
         }
         Commands::Edit { edit_cmd } => match edit_cmd {
             EditCommands::Project {

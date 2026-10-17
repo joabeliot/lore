@@ -36,5 +36,7 @@ after the project name is confirmed); `create project` refuses an existing proje
 never overwrites a ticket file. Still: never run destructive commands on this repo's
 own `lore/`, and commit `lore/` before experimenting.
 
-## Known issues being fixed (see decisions/conductor-and-gates.md, F1–F9)
-inspect passes vacuously on non-Cargo/npm projects; `done` ungated; non-atomic ticket writes; `run_cmd` output-pipe hang; dashboard binds 0.0.0.0; zero tests.
+## ADR 0001 findings F1–F9
+All fixed on the slice branches (LOR-1…4); see the Progress list in
+`decisions/conductor-and-gates.md`. `lore ticket done` is now gated: inspect green at
+HEAD, independent review, manual items, protected files.
