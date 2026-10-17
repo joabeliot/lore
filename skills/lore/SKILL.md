@@ -31,7 +31,7 @@ Think of `lore` as the interface between humans and the codebase. Code tells you
 
 ## Folder Structure
 
-> **Status — profiles are the target structure.** This section describes the shared core plus the `backend` / `frontend` profiles (LOR-8). `lore create project` does **not** scaffold them yet (tracked in LOR-9); until it does, new projects get the **legacy structure** in the box below, and agents create profile folders by hand. Existing projects keep working: if `STATE.md` is absent, treat the `CONTEXT.md` header as the state and the `CONTEXT.md` log as the log. Migration is described under *Migrating a legacy lore*.
+> **Status — profiles are the structure.** `lore create project --profile backend|frontend` scaffolds the shared core's Tier-1 files (INDEX, GUARDRAILS, STATE, `log/`, testing registry, references, `local/`) with honest stubs, records the profile in `config.yml` and gitignores `lore/local/`. Profile folders are listed in INDEX.md and created when there is something true to put in them. Without `--profile`, `create project` makes only `workspace/` (the **legacy structure** below is then built by hand or from a package zip). Existing projects keep working: if `STATE.md` is absent, treat the `CONTEXT.md` header as the state and the `CONTEXT.md` log as the log. `lore migrate` moves a legacy lore over — see *Migrating a legacy lore*.
 
 ### Shared core (every project)
 
@@ -389,8 +389,15 @@ lore create project \
   --wrk-dir "/path/to/project" \
   --shorthand MYA
 
-# Planned (LOR-9, not built yet): pick a profile at init
+# Pick a profile at init: Tier-1 stubs, lore/local/ gitignored
 lore create project --profile backend|frontend ...
+
+# Move a legacy lore (CONTEXT.md, architecture/{models,apis}.md) to the profile layout
+lore migrate --profile backend [--dry-run]       # copies; deletes nothing
+lore migrate --finish --confirm "<project name>" # then removes the originals that were copied
+
+# Print Tier 1 for the project you're in (what the session-start hook should run)
+lore context [--entries 5] [--for path/to/file]
 
 # Create from a lore package zip (lore/ folder inside)
 lore create project --unzip /path/to/archive.zip --name "..." --shorthand MYA
@@ -914,7 +921,13 @@ The `post-commit` hook appends every commit to `CHANGELOG.md` automatically. Ins
 
 ### Session-start hook (agent-side, per developer)
 
-A `SessionStart` hook in the agent's own settings (e.g. `~/.claude/settings.json`) injects Tier 1 when a session begins. It must load, in order: `INDEX.md`, `GUARDRAILS.md`, `STATE.md`, then the most recent `log/` entries. For a legacy project with no `STATE.md`, load the full `CONTEXT.md` header block, never just the tail of the file. It must not load `sessions/`, `OG.md` or `MISSION.md`. Updating the hook is tracked in LOR-10; the hook is not shipped in this repo.
+A `SessionStart` hook in the agent's own settings (e.g. `~/.claude/settings.json`) injects Tier 1 when a session begins: `lore context`. It finds the project by walking up from the cwd and prints, in order, `INDEX.md`, `GUARDRAILS.md`, `STATE.md` and the latest `log/` entries (legacy: the whole `CONTEXT.md` header plus its latest entries — never just the tail), then `local/`. It never prints `sessions/`, `OG.md` or `MISSION.md`, and prints nothing outside a project, so the hook can run everywhere:
+
+```json
+{ "type": "command", "command": "lore context 2>/dev/null" }
+```
+
+`lore context --for <file>` adds the code-linked lore files whose front-matter `paths` cover that file.
 
 ### What hooks do vs what agents do
 
@@ -1018,7 +1031,9 @@ The ideation layer (limn skill) is where ideas get shaped into Lore Packages. Th
 
 ## Migrating a legacy lore
 
-For a project still on `CONTEXT.md` and `architecture/{models,apis}.md`. Content is preserved; nothing is deleted until the developer confirms. (A `lore migrate` command is planned in LOR-9; until then, do it by hand.)
+For a project still on `CONTEXT.md` and `architecture/{models,apis}.md`. Content is preserved; nothing is deleted until the developer confirms.
+
+`lore migrate --profile backend|frontend` does steps 1–2 (and the `.gitignore` part of 4) by copying: STATE.md from the header, each dated entry into `log/YYYY-MM.md` in its original order, and for backend `architecture/models.md` → `architecture/data/models.md`, `architecture/apis.md` → `apis/main.md`. Frontend architecture files need judgment, so it lists them instead. It's idempotent and `--dry-run` shows the plan. After review, `lore migrate --finish --confirm "<project name>"` removes `CONTEXT.md` (only if every entry is in `log/`) and the originals whose copies are identical. Steps 3–5 stay by hand.
 
 1. **Split `CONTEXT.md`.** Header block (Focus/Phase/Open/Next) → `STATE.md`. Each `### YYYY-MM-DD` log entry → `log/YYYY-MM.md` by its date, in original order, text unchanged.
 2. **Move architecture files.** Backend: `architecture/models.md` → `architecture/data/models.md`; `architecture/apis.md` → `apis/<surface>.md` (split per surface if it mixes several; external services go to `contracts/upstream/`). Frontend: `architecture/models.md` content goes to the relevant `architecture/modules/<area>.md` or `architecture/state.md`.

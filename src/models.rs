@@ -26,6 +26,9 @@ pub struct Config {
     pub working_dir: String,
     pub lore_dir: String,
     pub ticket: String,
+    /// backend | frontend (LOR-9). Absent on legacy projects.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
 }
 
 // ─── Ticket ─────────────────────────────────────────────────────────────────

@@ -72,8 +72,10 @@ pub fn cmd_create_project(
     description: &str,
     wrk_dir: &str,
     shorthand: &str,
+    profile: Option<&str>,
 ) -> anyhow::Result<()> {
     ensure_global_dirs()?;
+    let profile: Option<crate::profile::Profile> = profile.map(|p| p.parse()).transpose()?;
 
     let lore_dir_path = format!("{}/lore", wrk_dir.trim_end_matches('/'));
     let lore_dir = LoreDir::new(&lore_dir_path);
@@ -138,6 +140,7 @@ pub fn cmd_create_project(
         working_dir: wrk_dir.to_string(),
         lore_dir: lore_dir_path.clone(),
         ticket: lore_dir.ticket_path(),
+        profile: profile.map(|p| p.to_string()),
     };
 
     let config_yaml = serde_yaml::to_string(&config)?;
@@ -175,7 +178,18 @@ pub fn cmd_create_project(
         crate::store::save_ticket_file(&lore_dir.ticket_path(), &ticket_file)?;
     }
 
+    // Profiles (LOR-9): Tier-1 stubs, recorded in config.yml. Every project
+    // gets lore/local/ gitignored — machine-specific notes never get committed.
+    let mut scaffolded = Vec::new();
+    if let Some(profile) = profile {
+        scaffolded = crate::profile::scaffold(Path::new(&lore_dir_path), name, profile)?;
+    }
+    crate::profile::gitignore_local(Path::new(wrk_dir))?;
+
     println!("Created project '{}' in {}", name, wrk_dir);
+    if let Some(profile) = profile {
+        println!("Profile: {} — wrote {}", profile, scaffolded.join(", "));
+    }
     if existing_tickets {
         println!("Kept the existing tickets in {}", lore_dir.ticket_path());
     }

@@ -5,6 +5,7 @@ mod gate;
 mod inspect;
 mod models;
 mod proc;
+mod profile;
 mod project;
 mod store;
 mod ticket_gate;
@@ -75,6 +76,30 @@ enum Commands {
     Takeme {
         /// Session UUID prefix, shorthand, or project name (omit to list all)
         session: Option<String>,
+    },
+    /// Move a legacy lore (CONTEXT.md, architecture/{models,apis}.md) to a profile layout
+    Migrate {
+        /// backend or frontend (default: the profile in config.yml)
+        #[arg(long)]
+        profile: Option<String>,
+        /// Show what would happen, write nothing
+        #[arg(long = "dry-run")]
+        dry_run: bool,
+        /// Remove CONTEXT.md and migrated originals once their copies match
+        #[arg(long)]
+        finish: bool,
+        /// The project name, confirming --finish
+        #[arg(long)]
+        confirm: Option<String>,
+    },
+    /// Print Tier 1 (INDEX, GUARDRAILS, STATE, latest log, local/) for the project you're in — for session-start hooks
+    Context {
+        /// How many of the latest log entries
+        #[arg(long, default_value = "5")]
+        entries: usize,
+        /// Also print the code-linked lore files whose `paths` cover this file
+        #[arg(long = "for")]
+        for_path: Option<String>,
     },
     /// Show the event log (every state change lore made)
     Events {
@@ -188,6 +213,9 @@ enum CreateCommands {
         /// Shorthand code (e.g., DRS)
         #[arg(long)]
         shorthand: String,
+        /// backend or frontend: scaffolds the shared core's Tier-1 files for it
+        #[arg(long)]
+        profile: Option<String>,
     },
 }
 
@@ -413,6 +441,7 @@ fn action_of(cmd: &Commands) -> Option<&'static str> {
             SessionCommands::Status { .. } => return None,
         },
         Commands::Inspect { .. } => "ticket.inspect",
+        Commands::Migrate { dry_run: false, .. } => "project.migrate",
         _ => return None,
     })
 }
@@ -430,7 +459,8 @@ fn main() {
                 description,
                 wrk_dir,
                 shorthand,
-            } => commands::cmd_create_project(unzip.clone(), name, description, wrk_dir, shorthand),
+                profile,
+            } => commands::cmd_create_project(unzip.clone(), name, description, wrk_dir, shorthand, profile.as_deref()),
         },
         Commands::Recall { input, json } => commands::cmd_recall(input.as_deref(), *json),
         Commands::List { list_cmd } => match list_cmd {
@@ -550,6 +580,13 @@ fn main() {
         },
         Commands::Update => commands::cmd_update(),
         Commands::Takeme { session } => commands::cmd_takeme(session.as_deref()),
+        Commands::Migrate {
+            profile,
+            dry_run,
+            finish,
+            confirm,
+        } => profile::cmd_migrate(profile.as_deref(), *finish, confirm.as_deref(), *dry_run),
+        Commands::Context { entries, for_path } => profile::cmd_context(*entries, for_path.as_deref()),
         Commands::Events {
             session,
             ticket,

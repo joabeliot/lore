@@ -199,7 +199,7 @@ Requires Rust if no pre-built binary is available for your platform. See [rustup
 
 Every project gets a shared core. A **profile** (`backend` or `frontend`) adds the folders that kind of project needs, so small projects aren't left with empty stubs.
 
-> **Status:** the shared core and profiles are specified in `skills/lore/SKILL.md` (LOR-8). `lore create project` still scaffolds the legacy layout until `--profile` lands (LOR-9).
+> **Status:** `lore create project --profile backend|frontend` scaffolds the shared core (LOR-9); `lore migrate` moves a legacy lore over; `lore context` prints Tier 1 for session-start hooks (LOR-10). Full spec in `skills/lore/SKILL.md`.
 
 ```
 project/
