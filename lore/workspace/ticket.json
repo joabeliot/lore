@@ -9,7 +9,7 @@
         "decisions/conductor-and-gates.md"
       ],
       "plan": null,
-      "status": "todo",
+      "status": "done",
       "priority": "P1",
       "tags": [
         "tests",
@@ -17,14 +17,24 @@
       ],
       "source": "Agent",
       "created": "2026-10-08",
-      "assigned_to": null,
-      "started_at": null,
-      "completed_at": null,
+      "assigned_to": "claude",
+      "started_at": "2026-10-17",
+      "completed_at": "2026-10-17",
       "logs": [
         {
           "at": "2026-10-08T10:44:35.557041+00:00",
           "event": "created",
           "detail": "LOR-1"
+        },
+        {
+          "at": "2026-10-17T19:04:24.661873+00:00",
+          "event": "started",
+          "detail": "claude"
+        },
+        {
+          "at": "2026-10-17T19:04:24.676955+00:00",
+          "event": "completed",
+          "detail": null
         }
       ]
     },
@@ -369,7 +379,7 @@
         "ideas/agentic-dev.md"
       ],
       "plan": null,
-      "status": "backlog",
+      "status": "done",
       "priority": "P1",
       "tags": [
         "cli",
@@ -377,14 +387,24 @@
       ],
       "source": "Flock v2 audit 2026-10-13",
       "created": "2026-10-13",
-      "assigned_to": null,
-      "started_at": null,
-      "completed_at": null,
+      "assigned_to": "claude",
+      "started_at": "2026-10-17",
+      "completed_at": "2026-10-17",
       "logs": [
         {
           "at": "2026-10-13T08:48:06.551196+00:00",
           "event": "created",
           "detail": "LOR-13"
+        },
+        {
+          "at": "2026-10-17T19:04:24.703732+00:00",
+          "event": "started",
+          "detail": "claude"
+        },
+        {
+          "at": "2026-10-17T19:04:24.710771+00:00",
+          "event": "completed",
+          "detail": null
         }
       ]
     },
@@ -508,7 +528,7 @@
         "decisions/conductor-and-gates.md"
       ],
       "plan": null,
-      "status": "todo",
+      "status": "done",
       "priority": "P0",
       "tags": [
         "bug",
@@ -516,14 +536,24 @@
       ],
       "source": "Flock v2 audit 2026-10-13",
       "created": "2026-10-13",
-      "assigned_to": null,
-      "started_at": null,
-      "completed_at": null,
+      "assigned_to": "claude",
+      "started_at": "2026-10-17",
+      "completed_at": "2026-10-17",
       "logs": [
         {
           "at": "2026-10-13T08:50:18.764454+00:00",
           "event": "created",
           "detail": "LOR-18"
+        },
+        {
+          "at": "2026-10-17T19:04:24.687651+00:00",
+          "event": "started",
+          "detail": "claude"
+        },
+        {
+          "at": "2026-10-17T19:04:24.695147+00:00",
+          "event": "completed",
+          "detail": null
         }
       ]
     }
