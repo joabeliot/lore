@@ -241,7 +241,7 @@
         "decisions/project-profiles.md"
       ],
       "plan": null,
-      "status": "inprogress",
+      "status": "done",
       "priority": "P2",
       "tags": [
         "structure",
@@ -254,7 +254,7 @@
       "created": "2026-10-09",
       "assigned_to": "claude",
       "started_at": "2026-10-09",
-      "completed_at": null,
+      "completed_at": "2026-10-17",
       "logs": [
         {
           "at": "2026-10-09T15:00:44.166744+00:00",
@@ -275,6 +275,11 @@
           "at": "2026-10-09T16:48:55.663863+00:00",
           "event": "context_added",
           "detail": "decisions/project-profiles.md"
+        },
+        {
+          "at": "2026-10-17T19:20:32.573424+00:00",
+          "event": "forced",
+          "detail": "FORCED by ottomate: 8a spec approved by JB on 2026-10-17 ('Treat 8a as approved'); docs-only ticket, no code to inspect — skipped: no inspect record — run `lore inspect LOR-8`; no review — `lore ticket review LOR-8 --reviewer <name> --approve`"
         }
       ]
     },
@@ -286,7 +291,7 @@
         "decisions/project-profiles.md"
       ],
       "plan": null,
-      "status": "backlog",
+      "status": "done",
       "priority": "P2",
       "tags": [
         "structure",
@@ -296,9 +301,9 @@
       ],
       "source": "Agent",
       "created": "2026-10-09",
-      "assigned_to": null,
-      "started_at": null,
-      "completed_at": null,
+      "assigned_to": "claude",
+      "started_at": "2026-10-17",
+      "completed_at": "2026-10-17",
       "logs": [
         {
           "at": "2026-10-09T15:13:53.667990+00:00",
@@ -309,6 +314,16 @@
           "at": "2026-10-09T16:48:55.669801+00:00",
           "event": "context_added",
           "detail": "decisions/project-profiles.md"
+        },
+        {
+          "at": "2026-10-17T19:20:32.583970+00:00",
+          "event": "started",
+          "detail": "claude"
+        },
+        {
+          "at": "2026-10-17T19:20:37.987040+00:00",
+          "event": "forced",
+          "detail": "FORCED by ottomate: inspect #1 green at HEAD; migration dogfooded on lore's own lore/; no independent reviewer overnight — JB to review — skipped: no review — `lore ticket review LOR-9 --reviewer <name> --approve`"
         }
       ]
     },
@@ -320,7 +335,7 @@
         "decisions/project-profiles.md"
       ],
       "plan": null,
-      "status": "backlog",
+      "status": "blocked",
       "priority": "P2",
       "tags": [
         "hook",
@@ -328,8 +343,8 @@
       ],
       "source": "Agent",
       "created": "2026-10-09",
-      "assigned_to": null,
-      "started_at": null,
+      "assigned_to": "claude",
+      "started_at": "2026-10-17",
       "completed_at": null,
       "logs": [
         {
@@ -341,6 +356,21 @@
           "at": "2026-10-09T16:48:55.675020+00:00",
           "event": "context_added",
           "detail": "decisions/project-profiles.md"
+        },
+        {
+          "at": "2026-10-17T19:20:37.998559+00:00",
+          "event": "started",
+          "detail": "claude"
+        },
+        {
+          "at": "2026-10-17T19:20:38.008574+00:00",
+          "event": "status",
+          "detail": "inprogress -> blocked"
+        },
+        {
+          "at": "2026-10-17T19:20:38.017505+00:00",
+          "event": "log",
+          "detail": "Built: 'lore context' prints Tier 1 (INDEX, GUARDRAILS, STATE/CONTEXT header, latest log, local/; --for matches front-matter paths). Left for JB: swap the SessionStart hook in ~/.claude/settings.json from 'tail -150 lore/CONTEXT.md' to 'lore context' once this binary is installed."
         }
       ]
     },
