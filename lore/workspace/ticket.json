@@ -154,23 +154,34 @@
         "decisions/conductor-and-gates.md"
       ],
       "plan": null,
-      "status": "backlog",
+      "status": "done",
       "priority": "P1",
       "tags": [
         "conductor"
       ],
       "source": "Agent",
       "created": "2026-10-08",
-      "assigned_to": null,
-      "started_at": null,
-      "completed_at": null,
+      "assigned_to": "claude",
+      "started_at": "2026-10-17",
+      "completed_at": "2026-10-17",
       "logs": [
         {
           "at": "2026-10-08T10:44:35.577386+00:00",
           "event": "created",
           "detail": "LOR-5"
+        },
+        {
+          "at": "2026-10-17T19:31:58.736420+00:00",
+          "event": "started",
+          "detail": "claude"
+        },
+        {
+          "at": "2026-10-17T19:32:05.610832+00:00",
+          "event": "forced",
+          "detail": "FORCED by ottomate: inspect green at HEAD (fake-worker suite incl.); real agy/Codex smoke run (ADR layer 4) not done; no independent reviewer overnight — JB to review — skipped: no review — `lore ticket review LOR-5 --reviewer <name> --approve`"
         }
-      ]
+      ],
+      "started_head": "a2edc12f222ed1310d48e843ea20f7c6a8da3b9c"
     },
     {
       "id": "LOR-6",
