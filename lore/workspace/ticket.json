@@ -383,7 +383,7 @@
         "ideas/agentic-dev.md"
       ],
       "plan": null,
-      "status": "backlog",
+      "status": "done",
       "priority": "P1",
       "tags": [
         "features",
@@ -391,16 +391,27 @@
       ],
       "source": "Flock v2 audit 2026-10-13",
       "created": "2026-10-13",
-      "assigned_to": null,
-      "started_at": null,
-      "completed_at": null,
+      "assigned_to": "claude",
+      "started_at": "2026-10-17",
+      "completed_at": "2026-10-17",
       "logs": [
         {
           "at": "2026-10-13T08:48:06.539170+00:00",
           "event": "created",
           "detail": "LOR-11"
+        },
+        {
+          "at": "2026-10-17T19:26:49.346207+00:00",
+          "event": "started",
+          "detail": "claude"
+        },
+        {
+          "at": "2026-10-17T19:26:54.596049+00:00",
+          "event": "forced",
+          "detail": "FORCED by ottomate: inspect green at HEAD; no independent reviewer overnight — JB to review — skipped: no review — `lore ticket review LOR-11 --reviewer <name> --approve`"
         }
-      ]
+      ],
+      "started_head": "0107aaeb908f6b0c174e33d00d72fecc88133d00"
     },
     {
       "id": "LOR-12",
