@@ -54,6 +54,7 @@ fn with_ticket<T>(
     ticket_id: &str,
     f: impl FnOnce(&mut Ticket) -> anyhow::Result<T>,
 ) -> anyhow::Result<T> {
+    crate::events::note_ticket(ticket_id);
     update_tickets(&p.ticket_path, shorthand, |ticket_file| {
         let ticket = ticket_file
             .tickets
@@ -129,6 +130,7 @@ pub fn cmd_create_project(
 
     let uid = uuid::Uuid::new_v4().to_string();
     let today = Local::now().date_naive();
+    crate::events::note_project(&uid, name);
 
     let config = Config {
         project: name.to_string(),
@@ -331,6 +333,7 @@ pub fn cmd_delete_project(input: &str, purge: bool, confirm: Option<&str>) -> an
     let sessions = load_all_sessions()?;
     let uid = find_session(&sessions, input)?;
     let session = &sessions[&uid];
+    crate::events::note_project(&uid, &session.project);
 
     let mut trashed: Option<std::path::PathBuf> = None;
     if purge && Path::new(&session.lore_dir).exists() {
@@ -443,6 +446,7 @@ pub fn cmd_ticket_add(
             ticket_file.shorthand = shorthand.clone();
         }
         let ticket_id = format!("{}-{}", shorthand, ticket_file.counter);
+        crate::events::note_ticket(&ticket_id);
         let log_entry = make_log("created", Some(&ticket_id));
 
         let ticket = Ticket {
@@ -577,6 +581,7 @@ pub fn cmd_ticket_start(session_arg: Option<&str>, ticket_id: &str, agent: &str)
     let p = Project::resolve(session_arg)?;
     let uid = p.uid.clone();
     let today = Local::now().date_naive().to_string();
+    crate::events::note_actor(agent);
 
     with_ticket(&p, &p.shorthand, &uid, ticket_id, |ticket| {
         ticket.status = TicketStatus::Inprogress;
@@ -673,10 +678,21 @@ pub fn cmd_session_close(input: Option<&str>) -> anyhow::Result<()> {
     let session = p.require_session()?;
     let uid = session.uid.clone();
 
+    // Archived, not deleted (ADR D5): a conductor run can be traced back to
+    // the session it ran under after the session is closed.
     let session_file = format!("{}/{}.yml", sessions_dir(), uid);
-    std::fs::remove_file(&session_file)?;
+    let archive = format!("{}/archive/sessions", lore_home());
+    std::fs::create_dir_all(&archive)?;
+    let dest = format!(
+        "{}/{}-{}.yml",
+        archive,
+        uid,
+        chrono::Utc::now().format("%Y%m%dT%H%M%SZ")
+    );
+    std::fs::rename(&session_file, &dest)?;
+    crate::events::note_detail(format!("archived to {dest}"));
 
-    println!("Closed session {} ({})", uid, session.project);
+    println!("Closed session {} ({}); archived to {}", uid, session.project, dest);
     Ok(())
 }
 
@@ -958,6 +974,7 @@ pub fn cmd_session_attach(wrk_dir: &str) -> anyhow::Result<()> {
     };
     let session_yaml = serde_yaml::to_string(&session)?;
     atomic_write(format!("{}/{}.yml", sessions_dir(), uid), session_yaml.as_bytes())?;
+    crate::events::note_project(&uid, &config.project);
 
     // config.yml is committed: it is not rewritten. Paths are worked out from
     // where it is, so the other machine's paths inside it don't matter (LOR-7).
@@ -967,36 +984,49 @@ pub fn cmd_session_attach(wrk_dir: &str) -> anyhow::Result<()> {
 
 // ─── session log ─────────────────────────────────────────────────────────────
 
-pub fn cmd_session_log(input: Option<&str>, message: &str) -> anyhow::Result<()> {
+/// Log a message to a ticket. With `--ticket`, that one. Without, the one
+/// ticket in progress — and if several are, it refuses rather than guess
+/// (F6: it used to log to the first in-progress ticket, misattributing
+/// entries when agents worked tickets in parallel).
+pub fn cmd_session_log(input: Option<&str>, message: &str, ticket: Option<&str>) -> anyhow::Result<()> {
     ensure_global_dirs()?;
     let p = Project::resolve(input)?;
     let uid = p.uid.clone();
-    let logged = update_tickets(&p.ticket_path, &p.shorthand, |ticket_file| {
-        if ticket_file.tickets.is_empty() {
-            return Ok(None);
-        }
-
-        // Find active ticket: first "inprogress", else last one
-        let target_idx = ticket_file
-            .tickets
-            .iter()
-            .position(|t| t.status == TicketStatus::Inprogress)
-            .unwrap_or(ticket_file.tickets.len() - 1);
-
-        let log_entry = TicketLog {
-            at: chrono::Utc::now().to_rfc3339(),
-            event: "log".to_string(),
-            detail: Some(message.to_string()),
+    crate::events::note_detail(message);
+    let id = update_tickets(&p.ticket_path, &p.shorthand, |ticket_file| {
+        let idx = match ticket {
+            Some(id) => ticket_file
+                .tickets
+                .iter()
+                .position(|t| t.id == id)
+                .ok_or_else(|| anyhow::anyhow!("Ticket '{}' not found in session {}", id, uid))?,
+            None => {
+                let active: Vec<usize> = ticket_file
+                    .tickets
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, t)| t.status == TicketStatus::Inprogress)
+                    .map(|(i, _)| i)
+                    .collect();
+                match active.as_slice() {
+                    [one] => *one,
+                    [] => anyhow::bail!("No ticket is in progress; say which with --ticket <ID>. Log not recorded."),
+                    many => anyhow::bail!(
+                        "{} tickets are in progress ({}); say which with --ticket <ID>. Log not recorded.",
+                        many.len(),
+                        many.iter()
+                            .map(|i| ticket_file.tickets[*i].id.as_str())
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    ),
+                }
+            }
         };
-
-        ticket_file.tickets[target_idx].logs.push(log_entry);
-        Ok(Some(ticket_file.tickets[target_idx].id.clone()))
+        ticket_file.tickets[idx].logs.push(make_log("log", Some(message)));
+        Ok(ticket_file.tickets[idx].id.clone())
     })?;
-
-    match logged {
-        Some(id) => println!("Logged to ticket {} in session {}", id, uid),
-        None => eprintln!("Warning: No tickets found in session {}. Log not recorded.", uid),
-    }
+    crate::events::note_ticket(&id);
+    println!("Logged to ticket {} in session {}", id, uid);
     Ok(())
 }
 

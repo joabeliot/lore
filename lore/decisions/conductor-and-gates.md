@@ -27,6 +27,7 @@ panel. Enforcement lives in code, not in prompts.
 | F9 | Dashboard binds `0.0.0.0`, reachable from the LAN. | dashboard.rs:176 |
 
 **Progress** (updated as slices land):
+- Slice 1 (LOR-2): D4 event log (`src/events.rs`, `~/.lore/events.jsonl`, one line per mutating command incl. failures; `lore events`). D5 part: `session close` archives to `~/.lore/archive/sessions/`. F5 and F6 fixed (`session log --ticket`; refuses to guess when several tickets are in progress).
 - Slice 0 (LOR-1): F4 fixed (`src/store.rs`: temp file + rename, exclusive `File::lock` on `ticket.json.lock` around every read-modify-write). F8 fixed and proven (`src/proc.rs`: pipes drained on threads, child leads its own process group, timeout kills the group). F9 fixed (`127.0.0.1`, and the `Access-Control-Allow-Origin: *` header removed so other sites can't read the dashboard's JSON). F7: test harness in `tests/common/`, CI file added locally.
 
 ## Decisions

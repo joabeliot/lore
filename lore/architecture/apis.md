@@ -5,7 +5,9 @@ Stub. Source of truth: `src/main.rs` (CLI) and `handle_request` in `src/dashboar
 ## CLI surface (v0.1.0)
 version · create project · recall · list projects · delete project ·
 ticket add/list/show/schedule/start/done/edit · session close/status/attach/log ·
-inspect · edit project · update · takeme · dashboard
+inspect · edit project · update · takeme · dashboard · events
+Ticket commands take `[SESSION] TICKET_ID`; inside a project the session is optional (LOR-13).
+Mutating commands each append one event (`main.rs::action_of` is the list).
 
 ## Dashboard endpoints (JSON, GET)
 `/api/overview` · `/api/projects` · `/api/stats` · `/api/activity` · `/api/tickets` ·

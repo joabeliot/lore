@@ -1,5 +1,6 @@
 mod commands;
 mod dashboard;
+mod events;
 mod models;
 mod proc;
 mod project;
@@ -67,6 +68,21 @@ enum Commands {
     Takeme {
         /// Session UUID prefix, shorthand, or project name (omit to list all)
         session: Option<String>,
+    },
+    /// Show the event log (every state change lore made)
+    Events {
+        /// Only this project (session uuid or prefix)
+        #[arg(long)]
+        session: Option<String>,
+        /// Only this ticket
+        #[arg(long)]
+        ticket: Option<String>,
+        /// How many of the most recent events
+        #[arg(long, default_value = "50")]
+        limit: usize,
+        /// One JSON object per line
+        #[arg(long)]
+        json: bool,
     },
     /// Show a dashboard in the browser
     Dashboard {
@@ -253,6 +269,9 @@ enum SessionCommands {
         /// [SESSION] MESSAGE — the session is optional inside a project
         #[arg(num_args = 1..=2, required = true, value_names = ["SESSION", "MESSAGE"])]
         args: Vec<String>,
+        /// The ticket to log to (required when several are in progress)
+        #[arg(long)]
+        ticket: Option<String>,
     },
 }
 
@@ -277,8 +296,34 @@ enum EditCommands {
     },
 }
 
+/// The event-log action for a command that changes state; None for the
+/// read-only ones, which log nothing.
+fn action_of(cmd: &Commands) -> Option<&'static str> {
+    Some(match cmd {
+        Commands::Create { .. } => "project.create",
+        Commands::Delete { .. } => "project.delete",
+        Commands::Edit { .. } => "project.edit",
+        Commands::Ticket { ticket_cmd } => match ticket_cmd {
+            TicketCommands::Add { .. } => "ticket.add",
+            TicketCommands::Schedule { .. } => "ticket.schedule",
+            TicketCommands::Start { .. } => "ticket.start",
+            TicketCommands::Done { .. } => "ticket.done",
+            TicketCommands::Edit { .. } => "ticket.edit",
+            TicketCommands::List { .. } | TicketCommands::Show { .. } => return None,
+        },
+        Commands::Session { session_cmd } => match session_cmd {
+            SessionCommands::Close { .. } => "session.close",
+            SessionCommands::Attach { .. } => "session.attach",
+            SessionCommands::Log { .. } => "session.log",
+            SessionCommands::Status { .. } => return None,
+        },
+        _ => return None,
+    })
+}
+
 fn main() {
     let cli = Cli::parse();
+    let action = action_of(&cli.command);
 
     let result = match &cli.command {
         Commands::Version => commands::cmd_version(),
@@ -364,9 +409,9 @@ fn main() {
             SessionCommands::Close { input } => commands::cmd_session_close(input.as_deref()),
             SessionCommands::Status { input } => commands::cmd_session_status(input.as_deref()),
             SessionCommands::Attach { wrk_dir } => commands::cmd_session_attach(wrk_dir),
-            SessionCommands::Log { args } => match args.as_slice() {
-                [session, message] => commands::cmd_session_log(Some(session), message),
-                [message] => commands::cmd_session_log(None, message),
+            SessionCommands::Log { args, ticket } => match args.as_slice() {
+                [session, message] => commands::cmd_session_log(Some(session), message, ticket.as_deref()),
+                [message] => commands::cmd_session_log(None, message, ticket.as_deref()),
                 _ => unreachable!("clap enforces 1..=2"),
             },
         },
@@ -391,8 +436,20 @@ fn main() {
         },
         Commands::Update => commands::cmd_update(),
         Commands::Takeme { session } => commands::cmd_takeme(session.as_deref()),
+        Commands::Events {
+            session,
+            ticket,
+            limit,
+            json,
+        } => events::cmd_events(session.as_deref(), ticket.as_deref(), *limit, *json),
         Commands::Dashboard { port } => dashboard::cmd_dashboard(*port),
     };
+
+    if let Some(action) = action {
+        if let Err(e) = events::finish(action, &result) {
+            eprintln!("Warning: could not append to the event log: {}", e);
+        }
+    }
 
     if let Err(e) = result {
         eprintln!("Error: {}", e);

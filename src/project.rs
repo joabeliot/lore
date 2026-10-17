@@ -35,8 +35,15 @@ pub struct Project {
 }
 
 impl Project {
-    /// Resolve `--session`/positional input, else the cwd.
+    /// Resolve `--session`/positional input, else the cwd. Notes the project
+    /// on the event draft.
     pub fn resolve(arg: Option<&str>) -> anyhow::Result<Project> {
+        let p = Self::resolve_quietly(arg)?;
+        crate::events::note_project(&p.uid, &p.name);
+        Ok(p)
+    }
+
+    fn resolve_quietly(arg: Option<&str>) -> anyhow::Result<Project> {
         let sessions = load_all_sessions()?;
         let cwd_lore = find_lore_dir(&std::env::current_dir()?);
         match arg {

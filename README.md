@@ -130,9 +130,10 @@ lore ticket start       todo → inprogress (assign an agent)
 lore ticket done        inprogress → done
 lore ticket edit        Edit ticket fields (context, priority, etc.)
 lore session attach     Register an existing project's lore folder
-lore session close      Close a session
+lore session close      Close a session (archived to ~/.lore/archive/sessions/)
 lore session status     Show ticket counts per state
-lore session log        Log a message to a ticket
+lore session log        Log a message to a ticket (--ticket when several are active)
+lore events             The event log: every state change, who made it, the outcome
 lore inspect            Pre-PR gate — verify context, build, tests
 lore edit project       Edit project settings
 lore update             Self-update

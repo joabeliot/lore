@@ -10,6 +10,9 @@ uuid, chrono, regex, anyhow, ureq, tiny_http.
 
 ## Storage (all plain files, no database)
 - Global: `~/.lore/sessions/<uuid>.yml`, one per registered project.
+- Global: `~/.lore/events.jsonl`, append-only, one JSON line per mutating command
+  (`src/events.rs`; `lore events` reads it). `~/.lore/archive/sessions/` (closed
+  sessions), `~/.lore/trash/` (purged lore dirs), `~/.lore/locks/` (ticket locks).
 - Per project: `<project>/lore/config.yml` (session uuid, paths) and
   `<project>/lore/workspace/ticket.json` (tickets + auto-increment counter).
 - Skills in `skills/` are installed into agent skill dirs by `install.sh`.
