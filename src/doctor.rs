@@ -6,6 +6,7 @@
 //            was never closed
 //   state    (LOR-17) STATE.md older than the log it summarises; log months
 //            that could be archived
+//   linked   (LOR-7) code-linked docs whose `paths` changed since `verified_at`
 //
 // Read-only and deterministic. Exit 0 unless `--strict` and something was
 // found, so it can sit in CI or a pre-commit hook once a project is clean.
@@ -41,6 +42,9 @@ pub fn cmd_doctor(areas: &[String], stale_days: i64, strict: bool, json: bool, a
     }
     if want("state") {
         findings.extend(state_drift(&p));
+    }
+    if want("linked") {
+        findings.extend(linked_drift(&p));
     }
     if json {
         let v: Vec<serde_json::Value> = findings
@@ -281,6 +285,86 @@ pub fn docs_drift(p: &Project, all: bool) -> Vec<Finding> {
                     _ => {}
                 }
             }
+        }
+    }
+    out
+}
+
+// ─── linked (LOR-7: staleness of code-linked docs) ─────────────────────────
+
+#[derive(Debug, Default, serde::Deserialize)]
+struct Linked {
+    #[serde(default)]
+    paths: Vec<String>,
+    #[serde(default)]
+    verified_at: Option<serde_yaml::Value>,
+}
+
+/// Code-linked lore files whose code changed after they were last checked:
+/// `git log <verified_at>..HEAD -- <paths>` isn't empty.
+pub fn linked_drift(p: &Project) -> Vec<Finding> {
+    let mut out = Vec::new();
+    for doc in lore_docs(Path::new(&p.lore_dir), true) {
+        let Ok(text) = std::fs::read_to_string(&doc) else {
+            continue;
+        };
+        let Some(rest) = text.strip_prefix("---\n") else {
+            continue;
+        };
+        let Some(end) = rest.find("\n---") else { continue };
+        let Ok(fm) = serde_yaml::from_str::<Linked>(&rest[..end]) else {
+            continue;
+        };
+        if fm.paths.is_empty() {
+            continue;
+        }
+        let at = doc.strip_prefix(&p.root).unwrap_or(&doc).to_string_lossy().to_string();
+        let verified = match &fm.verified_at {
+            Some(serde_yaml::Value::String(s)) => s.trim().to_string(),
+            Some(v) => serde_yaml::to_string(v).unwrap_or_default().trim().to_string(),
+            None => String::new(),
+        };
+        if verified.is_empty() || verified == "unverified" {
+            out.push(Finding {
+                area: "linked",
+                at,
+                message: "never verified against the code (verified_at missing or `unverified`)".into(),
+            });
+            continue;
+        }
+        let ok_commit = std::process::Command::new("git")
+            .args(["rev-parse", "--verify", "--quiet", &format!("{verified}^{{commit}}")])
+            .current_dir(&p.root)
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false);
+        if !ok_commit {
+            out.push(Finding {
+                area: "linked",
+                at,
+                message: format!("verified_at `{verified}` isn't a commit in this repo"),
+            });
+            continue;
+        }
+        let mut args = vec![
+            "log".to_string(),
+            "--format=%h".into(),
+            format!("{verified}..HEAD"),
+            "--".into(),
+        ];
+        args.extend(fm.paths.iter().map(|g| format!(":(glob){g}")));
+        let changed = std::process::Command::new("git")
+            .args(&args)
+            .current_dir(&p.root)
+            .output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).lines().count())
+            .unwrap_or(0);
+        if changed > 0 {
+            out.push(Finding {
+                area: "linked",
+                at,
+                message: format!("{changed} commit(s) touched {} since verified_at {verified} — re-check the doc, then bump verified_at", fm.paths.join(", ")),
+            });
         }
     }
     out
@@ -613,7 +697,10 @@ mod tests {
             Some(Token::Command(vec!["inspect".into()]))
         );
         assert_eq!(classify("/api/overview"), Some(Token::Route("/api/overview".into())));
-        assert_eq!(classify("/api/ticket?session=&id="), Some(Token::Route("/api/ticket".into())));
+        assert_eq!(
+            classify("/api/ticket?session=&id="),
+            Some(Token::Route("/api/ticket".into()))
+        );
         for skip in [
             "features/<area>/<flow>.md",
             "log/YYYY-MM.md",

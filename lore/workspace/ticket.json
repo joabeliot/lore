@@ -709,7 +709,132 @@
           "detail": null
         }
       ]
+    },
+    {
+      "id": "LOR-19",
+      "name": "Conductor smoke run with real agy + Codex (ADR test plan layer 4)",
+      "description": "Fake-worker suite is green (tests/conductor.rs). Pick a tiny ticket on a scratch repo, configure conductor.workers for agy (builder) and codex (reviewer), run 'lore conductor run --once' supervised, and record what the real command lines need (headless flags, permissions, verdict file). Needs JB present: worker permissions are a per-task decision.",
+      "context": [],
+      "plan": null,
+      "status": "backlog",
+      "priority": "P1",
+      "tags": [
+        "conductor",
+        "smoke"
+      ],
+      "source": "audit triage (LOR-7), 2026-10-17",
+      "created": "2026-10-17",
+      "assigned_to": null,
+      "started_at": null,
+      "completed_at": null,
+      "logs": [
+        {
+          "at": "2026-10-17T19:41:02.308255+00:00",
+          "event": "created",
+          "detail": "LOR-19"
+        }
+      ]
+    },
+    {
+      "id": "LOR-20",
+      "name": "Publish releases so 'curl | bash' install works without Rust",
+      "description": "install.sh tries github.com/joabeliot/lore/releases/latest/download/lore-<os>-<arch>.tar.gz; none exist, so every install builds from source. Add a release workflow (macOS arm64/x86_64, Linux x86_64) and cut v0.2.0. Needs JB: pushing tags/releases.",
+      "context": [],
+      "plan": null,
+      "status": "backlog",
+      "priority": "P2",
+      "tags": [
+        "install",
+        "release"
+      ],
+      "source": "audit triage (LOR-7), 2026-10-17",
+      "created": "2026-10-17",
+      "assigned_to": null,
+      "started_at": null,
+      "completed_at": null,
+      "logs": [
+        {
+          "at": "2026-10-17T19:41:02.336084+00:00",
+          "event": "created",
+          "detail": "LOR-20"
+        }
+      ]
+    },
+    {
+      "id": "LOR-21",
+      "name": "Replace the private sessions/ capture hook (assistant-only, cut mid-sentence, ~60% noise)",
+      "description": "lore/sessions/ is written by a hook that isn't in this repo. Either ship a capture hook here (both sides, whole messages, a daily rollup) or stop writing sessions/ and rely on log/ + the event log. Decide with JB.",
+      "context": [],
+      "plan": null,
+      "status": "backlog",
+      "priority": "P3",
+      "tags": [
+        "sessions",
+        "hook"
+      ],
+      "source": "audit triage (LOR-7), 2026-10-17",
+      "created": "2026-10-17",
+      "assigned_to": null,
+      "started_at": null,
+      "completed_at": null,
+      "logs": [
+        {
+          "at": "2026-10-17T19:41:02.354959+00:00",
+          "event": "created",
+          "detail": "LOR-21"
+        }
+      ]
+    },
+    {
+      "id": "LOR-22",
+      "name": "lore import: bring existing docs (TODOS.md, specs) under lore without copying them",
+      "description": "Shadow docs stay invisible. A command that finds markdown outside lore/ and adds them to references.md (path, title, authoritative/superseded), so agents can find them; optional --move into features/ with front matter.",
+      "context": [],
+      "plan": null,
+      "status": "backlog",
+      "priority": "P3",
+      "tags": [
+        "docs",
+        "import"
+      ],
+      "source": "audit triage (LOR-7), 2026-10-17",
+      "created": "2026-10-17",
+      "assigned_to": null,
+      "started_at": null,
+      "completed_at": null,
+      "logs": [
+        {
+          "at": "2026-10-17T19:41:02.370749+00:00",
+          "event": "created",
+          "detail": "LOR-22"
+        }
+      ]
+    },
+    {
+      "id": "LOR-23",
+      "name": "Monorepo: load the child lore that covers the file being edited",
+      "description": "lore context now lists nested lore projects under the cwd. Next: when a session starts in a workspace (stablish/), or --for points into a child project, load that child's Tier 1 too.",
+      "context": [],
+      "plan": null,
+      "status": "backlog",
+      "priority": "P3",
+      "tags": [
+        "monorepo",
+        "context"
+      ],
+      "source": "audit triage (LOR-7), 2026-10-17",
+      "created": "2026-10-17",
+      "assigned_to": null,
+      "started_at": null,
+      "completed_at": null,
+      "logs": [
+        {
+          "at": "2026-10-17T19:41:02.384219+00:00",
+          "event": "created",
+          "detail": "LOR-23"
+        }
+      ]
     }
   ],
-  "counter": 19
+  "counter": 24
 }

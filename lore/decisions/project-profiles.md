@@ -30,7 +30,7 @@ Audit of a real 134k-line Flutter app: architecture/ assumed a backend; nothing 
 
 **Gotchas for the next agent**
 - `SKILL.md` version is still 3.0.0; a bump to 3.1.0 is JB's call.
-- `SKILL.md` still claims a `post-commit` hook auto-generates `CHANGELOG.md`; the hook file is not in the repo (LOR-7). Left untouched on purpose.
+- ~~`SKILL.md` claims a `post-commit` hook auto-generates `CHANGELOG.md`; the hook file is not in the repo.~~ Fixed in LOR-7: `hooks/post-commit.sh` now exists and `install.sh --hooks <project>` installs it (tested).
 - Lore's own `lore/` is still on the legacy layout (CONTEXT.md). Migrating it is the first real test of the migration steps, so do it as part of LOR-9, not before.
 - `git status` shows JB's uncommitted `install.sh`, `src/commands.rs`, `src/main.rs`, `sessions/`. Not touched, not reviewed. Do not commit them without JB.
 - Never push, merge, release or run `lore update` without JB's OK (GUARDRAILS).

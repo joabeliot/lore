@@ -108,7 +108,7 @@ enum Commands {
     },
     /// Find lore that lies: stale doc references, quiet or finished-but-open tickets, stale STATE.md
     Doctor {
-        /// Only these areas: docs, tickets, state (default: all)
+        /// Only these areas: docs, tickets, state, linked (default: all)
         areas: Vec<String>,
         /// Days without activity before an open ticket counts as stale
         #[arg(long = "stale-days", default_value = "3")]

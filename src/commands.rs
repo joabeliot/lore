@@ -1064,7 +1064,14 @@ pub fn cmd_update() -> anyhow::Result<()> {
             Ok(())
         }
         Err(_) => {
-            println!("Update not configured yet. Set LORE_UPDATE_URL env var or update source.");
+            // No release is published yet, so there's nothing to download.
+            println!(
+                "lore {} — no published release to update from yet.",
+                env!("CARGO_PKG_VERSION")
+            );
+            println!("Update from source instead:");
+            println!("  git -C <your lore checkout> pull && (cd <your lore checkout> && ./install.sh)");
+            println!("(or set LORE_UPDATE_URL to a binary to download)");
             Ok(())
         }
     }

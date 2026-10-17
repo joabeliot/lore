@@ -197,7 +197,7 @@ session_start = settings.get("hooks", {}).get("SessionStart", [])
 
 lore_entry = next(
     (e for e in session_start
-     if any("lore/GUARDRAILS.md" in h.get("command", "")
+     if any("lore context" in h.get("command", "") or "lore/GUARDRAILS.md" in h.get("command", "")
             for h in e.get("hooks", []))),
     None,
 )
@@ -208,14 +208,16 @@ if not lore_entry:
     sys.exit(1)
 
 cmd = (lore_entry.get("hooks") or [{}])[0].get("command", "")
-guardrails_ok = "lore/GUARDRAILS.md" in cmd
-context_ok    = "lore/CONTEXT.md"    in cmd
-matcher       = lore_entry.get("matcher", "")
+uses_context = "lore context" in cmd
+matcher      = lore_entry.get("matcher", "")
 
 print("[lore] ✓ SessionStart hook found")
 print(f"[lore]   matcher  : {matcher or '(empty — fires on every session start)'}")
-print(f"[lore]   GUARDRAILS.md loaded : {'yes' if guardrails_ok else 'NO — hook may be incomplete'}")
-print(f"[lore]   CONTEXT.md loaded    : {'yes' if context_ok    else 'NO — hook may be incomplete'}")
+if uses_context:
+    print("[lore]   loads Tier 1 via `lore context` : yes")
+else:
+    print("[lore]   loads Tier 1 via `lore context` : NO — old `tail -150 CONTEXT.md` hook; run ./install.sh --claude to upgrade")
+guardrails_ok = context_ok = uses_context
 
 skill_path = os.path.expanduser("~/.claude/skills/lore/SKILL.md")
 if os.path.exists(skill_path):
@@ -251,7 +253,7 @@ install_claude() {
 
   if ! command -v python3 &>/dev/null; then
     echo "[lore] Warning: python3 not found — cannot write Claude hook. Add manually:"
-    echo '  SessionStart hook command: if [ -d "lore" ]; then cat lore/GUARDRAILS.md 2>/dev/null; tail -150 lore/CONTEXT.md 2>/dev/null; fi'
+    echo '  SessionStart hook command: lore context 2>/dev/null'
     return
   fi
 
@@ -260,24 +262,25 @@ import json, os, sys
 
 settings_path = os.path.expanduser("~/.claude/settings.json")
 
+# `lore context` prints Tier 1 (INDEX, GUARDRAILS, STATE + latest log, or a
+# legacy CONTEXT.md's whole header) for the project the session starts in,
+# found by walking up from the cwd. The old hook was `tail -150 CONTEXT.md`,
+# which cut the Focus/Phase/Open/Next header off as the log grew (LOR-10).
+NEW_COMMAND = "lore context 2>/dev/null"
+OLD_TEMPLATE = (
+    'if [ -d "lore" ]; then'
+    ' echo "=== Project lore auto-loaded by global hook ===";'
+    ' echo "";'
+    ' echo "--- lore/GUARDRAILS.md ---";'
+    ' cat lore/GUARDRAILS.md 2>/dev/null;'
+    ' echo "";'
+    ' echo "--- lore/CONTEXT.md (last 150 lines) ---";'
+    ' tail -150 lore/CONTEXT.md 2>/dev/null;'
+    ' fi'
+)
 hook_entry = {
     "matcher": "startup|resume|clear|compact",
-    "hooks": [
-        {
-            "type": "command",
-            "command": (
-                'if [ -d "lore" ]; then'
-                ' echo "=== Project lore auto-loaded by global hook ===";'
-                ' echo "";'
-                ' echo "--- lore/GUARDRAILS.md ---";'
-                ' cat lore/GUARDRAILS.md 2>/dev/null;'
-                ' echo "";'
-                ' echo "--- lore/CONTEXT.md (last 150 lines) ---";'
-                ' tail -150 lore/CONTEXT.md 2>/dev/null;'
-                ' fi'
-            )
-        }
-    ]
+    "hooks": [{"type": "command", "command": NEW_COMMAND}],
 }
 
 # Load or create settings
@@ -293,18 +296,23 @@ else:
 hooks = settings.setdefault("hooks", {})
 session_start = hooks.setdefault("SessionStart", [])
 
-# Idempotent: skip if our hook is already there
-already = any(
-    any(
-        "lore/GUARDRAILS.md" in h.get("command", "")
-        for h in entry.get("hooks", [])
-    )
-    for entry in session_start
-)
-
-if already:
-    print("[lore] Claude Code hook already installed — skipping")
-    sys.exit(0)
+# Idempotent, and upgrades the old installer's hook in place.
+for entry in session_start:
+    for h in entry.get("hooks", []):
+        cmd = h.get("command", "")
+        if "lore context" in cmd:
+            print("[lore] Claude Code hook already uses `lore context` — skipping")
+            sys.exit(0)
+        if cmd == OLD_TEMPLATE:
+            h["command"] = NEW_COMMAND
+            with open(settings_path, 'w') as f:
+                json.dump(settings, f, indent=2)
+            print(f"[lore] Upgraded the SessionStart hook to `lore context` → {settings_path}")
+            sys.exit(0)
+        if "lore/CONTEXT.md" in cmd or "lore/GUARDRAILS.md" in cmd:
+            print("[lore] A customised lore SessionStart hook is installed; not touching it.")
+            print("[lore]   Replace its `cat …GUARDRAILS / tail …CONTEXT.md` part with:  lore context 2>/dev/null")
+            sys.exit(0)
 
 session_start.append(hook_entry)
 

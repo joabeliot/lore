@@ -579,6 +579,29 @@ pub fn cmd_context(entries: usize, for_path: Option<&str>) -> anyhow::Result<()>
         }
     }
 
+    // A workspace lore (stablish/) with app lores below it (projects/x/lore):
+    // say they exist, since only the nearest one is loaded (LOR-7, monorepos).
+    let children = nested_lores(&root, 3);
+    if !children.is_empty() {
+        let lines: Vec<String> = children
+            .iter()
+            .map(|c| {
+                let name = crate::models::read_config(&c.join("config.yml").to_string_lossy())
+                    .map(|c| c.project)
+                    .unwrap_or_default();
+                format!(
+                    "{}  ({})",
+                    c.parent().unwrap_or(c).strip_prefix(&root).unwrap_or(c).display(),
+                    name
+                )
+            })
+            .collect();
+        show(
+            "other lore projects under here (run `lore context` inside one to load it)",
+            &lines.join("\n"),
+        );
+    }
+
     if let Some(target) = for_path {
         let abs = std::fs::canonicalize(target).unwrap_or_else(|_| PathBuf::from(target));
         let root = std::fs::canonicalize(&root).unwrap_or(root);
@@ -600,6 +623,39 @@ pub fn cmd_context(entries: usize, for_path: Option<&str>) -> anyhow::Result<()>
         }
     }
     Ok(())
+}
+
+/// lore dirs (with a config.yml) below `root`, not counting root's own.
+fn nested_lores(root: &Path, depth: usize) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    let mut stack = vec![(root.to_path_buf(), 0usize)];
+    while let Some((dir, d)) = stack.pop() {
+        if d > depth {
+            continue;
+        }
+        let Ok(rd) = std::fs::read_dir(&dir) else { continue };
+        for e in rd.flatten() {
+            let path = e.path();
+            if !path.is_dir() {
+                continue;
+            }
+            let name = e.file_name().to_string_lossy().to_string();
+            if name.starts_with('.') || matches!(name.as_str(), "node_modules" | "target" | "build" | "dist" | "Pods") {
+                continue;
+            }
+            // A lore dir is one holding config.yml; a folder that merely
+            // has the name (like the lore repo itself) is searched as usual.
+            if name == "lore" && path.join("config.yml").exists() {
+                if dir != root {
+                    out.push(path);
+                }
+                continue;
+            }
+            stack.push((path, d + 1));
+        }
+    }
+    out.sort();
+    out
 }
 
 #[cfg(test)]
