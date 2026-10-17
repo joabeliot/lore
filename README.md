@@ -136,6 +136,7 @@ lore session close      Close a session (archived to ~/.lore/archive/sessions/)
 lore session status     Show ticket counts per state
 lore session log        Log a message to a ticket (--ticket when several are active)
 lore events             The event log: every state change, who made it, the outcome
+lore dashboard          Localhost board, live feed, ticket detail, alerts, runs; STOP + approve-manual
 lore conductor          Run todo tickets: worktree → builder → inspect → reviewer → gate (see lore/features/conductor.md)
 lore packet             A work packet for a builder agent (rules, path manifest, protected files, named tests)
 lore contracts          Feature docs as contracts: flows, tests, tickets and their status

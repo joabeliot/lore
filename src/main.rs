@@ -2,6 +2,7 @@ mod commands;
 mod conductor;
 mod contracts;
 mod dashboard;
+mod dashboard_api;
 mod doctor;
 mod events;
 mod gate;
@@ -174,6 +175,9 @@ enum Commands {
         /// Port to serve on (default: 8080)
         #[arg(long, default_value = "8080")]
         port: u16,
+        /// Don't open a browser
+        #[arg(long = "no-open")]
+        no_open: bool,
     },
 }
 
@@ -763,7 +767,7 @@ fn main() {
             limit,
             json,
         } => events::cmd_events(session.as_deref(), ticket.as_deref(), *limit, *json),
-        Commands::Dashboard { port } => dashboard::cmd_dashboard(*port),
+        Commands::Dashboard { port, no_open } => dashboard::cmd_dashboard(*port, !*no_open),
     };
 
     if let Some(action) = action {

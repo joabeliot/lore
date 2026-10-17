@@ -9,7 +9,16 @@ inspect · edit project · update · takeme · dashboard · events
 Ticket commands take `[SESSION] TICKET_ID`; inside a project the session is optional (LOR-13).
 Mutating commands each append one event (`main.rs::action_of` is the list).
 
-## Dashboard endpoints (JSON, GET)
+## Dashboard (LOR-6) — `lore dashboard [--port 8080] [--no-open]`, 127.0.0.1 only
+Every request needs a `localhost`/`127.0.0.1` Host header (DNS rebinding). Views: board, live feed,
+ticket detail, alerts, runs, contracts.
+- GET `/api/v2/projects` · `/api/board?session=` · `/api/ticket?session=&id=` · `/api/events?session=&limit=` ·
+  `/api/runs` · `/api/alerts` · `/api/contracts?session=`
+- POST `/api/stop` `{session|all, clear?}` · `/api/approve` `{session, ticket, by}` — need header
+  `X-Lore-Token` (a per-process token only the served page has; a custom header forces a CORS preflight
+  this server never approves, so other sites can't press the buttons). Both append an event.
+
+## Older dashboard endpoints (JSON, GET; kept for scripts)
 `/api/overview` · `/api/projects` · `/api/stats` · `/api/activity` · `/api/tickets` ·
 `/api/projects/<shorthand>` (+ `/tickets`, `/sessions`) · `/api/project_names`
 

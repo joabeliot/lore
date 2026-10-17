@@ -3,528 +3,276 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="lore-token" content="__LORE_TOKEN__">
 <title>lore dashboard</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="icon" href="data:,">
 <style>
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-
 :root {
-  --bg-base: #0f172a;
-  --bg-surface: #1e293b;
-  --bg-surface-hover: #263548;
-  --bg-elevated: #334155;
-  --bg-active: #1e3a5f;
-  --border: #1e293b;
-  --border-light: #334155;
-  --text-primary: #f1f5f9;
-  --text-secondary: #94a3b8;
-  --text-muted: #64748b;
-  --accent: #38bdf8;
-  --accent-dim: #0ea5e9;
-  --green: #22c55e;
-  --green-bg: rgba(34, 197, 94, 0.12);
-  --yellow: #eab308;
-  --yellow-bg: rgba(234, 179, 8, 0.12);
-  --red: #ef4444;
-  --red-bg: rgba(239, 68, 68, 0.12);
-  --blue: #3b82f6;
-  --blue-bg: rgba(59, 130, 246, 0.12);
-  --slate: #64748b;
-  --slate-bg: rgba(100, 116, 139, 0.12);
-  --orange: #f97316;
-  --orange-bg: rgba(249, 115, 22, 0.12);
-  --purple: #a855f7;
+  --bg: #0f172a; --surface: #1e293b; --surface-2: #263548; --elevated: #334155;
+  --border: #334155; --text: #f1f5f9; --text-2: #94a3b8; --muted: #64748b; --accent: #38bdf8;
+  --green: #22c55e; --green-bg: rgba(34,197,94,.12); --yellow: #eab308; --yellow-bg: rgba(234,179,8,.12);
+  --red: #ef4444; --red-bg: rgba(239,68,68,.12); --blue: #3b82f6; --blue-bg: rgba(59,130,246,.12);
+  --orange: #f97316; --orange-bg: rgba(249,115,22,.12); --purple: #a855f7; --purple-bg: rgba(168,85,247,.12);
   --radius: 8px;
-  --radius-sm: 6px;
-  --radius-lg: 12px;
-  --shadow: 0 1px 3px rgba(0,0,0,0.3), 0 1px 2px rgba(0,0,0,0.2);
-  --shadow-lg: 0 4px 16px rgba(0,0,0,0.4);
 }
-
 html { font-size: 14px; }
-body {
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-  background: var(--bg-base);
-  color: var(--text-primary);
-  min-height: 100vh;
-  line-height: 1.5;
-  -webkit-font-smoothing: antialiased;
-}
-
-/* Layout */
-.app { max-width: 1280px; margin: 0 auto; padding: 24px 24px 0; min-height: 100vh; display: flex; flex-direction: column; }
-
-/* Header */
-.header {
-  display: flex; align-items: center; justify-content: space-between;
-  padding-bottom: 20px; border-bottom: 1px solid var(--border-light); margin-bottom: 24px;
-}
-.header-left { display: flex; align-items: center; gap: 12px; }
-.logo { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; color: var(--accent); }
-.logo span { color: var(--text-muted); font-weight: 400; }
-.header-right { display: flex; align-items: center; gap: 16px; color: var(--text-muted); font-size: 12px; }
-.refresh-btn {
-  background: var(--bg-surface); border: 1px solid var(--border-light); color: var(--text-secondary);
-  padding: 6px 14px; border-radius: var(--radius-sm); cursor: pointer; font-size: 12px; font-family: inherit;
-  transition: all 0.15s; display: flex; align-items: center; gap: 6px;
-}
-.refresh-btn:hover { background: var(--bg-surface-hover); color: var(--text-primary); }
-.refresh-btn svg { width: 14px; height: 14px; }
-
-/* Stats Bar */
-.stats-bar {
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 12px; margin-bottom: 28px;
-}
-.stat-card {
-  background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius);
-  padding: 14px 18px; display: flex; flex-direction: column; gap: 4px;
-}
-.stat-label { font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
-.stat-value { font-size: 24px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
-.stat-bar-vis {
-  height: 4px; border-radius: 2px; background: var(--bg-elevated); margin-top: 6px; overflow: hidden;
-}
-.stat-bar-fill { height: 100%; border-radius: 2px; transition: width 0.4s ease; }
-.stat-sub { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
-
-/* Project Grid */
-.projects-grid {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-  gap: 12px; margin-bottom: 24px;
-}
-
-/* Project Card */
-.project-card {
-  background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius);
-  padding: 0; cursor: pointer; transition: all 0.15s;
-}
-.project-card:hover { border-color: var(--accent-dim); background: var(--bg-surface-hover); }
-.project-card.active { border-color: var(--accent); }
-.project-card-header {
-  padding: 16px 18px; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
-}
-.project-info { flex: 1; min-width: 0; }
-.project-name {
-  font-size: 15px; font-weight: 600; letter-spacing: -0.01em;
-  display: flex; align-items: center; gap: 8px;
-}
-.project-shorthand {
-  font-size: 10px; font-weight: 600; background: var(--accent); color: #0f172a;
-  padding: 1px 7px; border-radius: 4px; letter-spacing: 0.03em;
-}
-.project-desc { font-size: 12px; color: var(--text-muted); margin-top: 4px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.project-meta { font-size: 11px; color: var(--text-muted); margin-top: 6px; display: flex; gap: 12px; }
-.project-stats-dots {
-  display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0;
-}
-.project-total { font-size: 20px; font-weight: 700; color: var(--text-primary); line-height: 1; }
-.project-total-label { font-size: 10px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; }
-
-/* Progress bar inside card */
-.progress-bar-container {
-  padding: 0 18px 12px;
-}
-.progress-bar {
-  height: 4px; border-radius: 2px; background: var(--bg-elevated); overflow: hidden; display: flex;
-}
-.progress-segment { height: 100%; transition: width 0.3s ease; }
-.progress-done { background: var(--green); }
-.progress-inprogress { background: var(--yellow); }
-.progress-todo { background: var(--accent-dim); }
-.progress-backlog { background: var(--slate); }
-
-/* Ticket breakdown row */
-.ticket-breakdown {
-  padding: 0 18px 14px; display: flex; gap: 16px;
-}
-.ticket-breakdown-item { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--text-muted); }
-.ticket-breakdown-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
-.dot-done { background: var(--green); }
-.dot-inprogress { background: var(--yellow); }
-.dot-todo { background: var(--accent-dim); }
-.dot-backlog { background: var(--slate); }
-.breakdown-count { font-weight: 600; color: var(--text-secondary); }
-
-/* Ticket list (expandable) */
-.ticket-section {
-  border-top: 1px solid var(--border); display: none;
-}
-.project-card.active .ticket-section { display: block; }
-.ticket-section-header {
-  padding: 12px 18px 8px; font-size: 11px; font-weight: 600; text-transform: uppercase;
-  letter-spacing: 0.06em; color: var(--text-muted);
-}
-.ticket-list { list-style: none; }
-.ticket-item {
-  display: flex; align-items: center; gap: 10px;
-  padding: 8px 18px; border-bottom: 1px solid var(--border); font-size: 13px;
-  transition: background 0.1s;
-}
-.ticket-item:last-child { border-bottom: none; }
-.ticket-item:hover { background: var(--bg-surface-hover); }
-.ticket-id { font-size: 11px; font-weight: 500; color: var(--text-muted); min-width: 56px; font-variant-numeric: tabular-nums; }
-.ticket-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ticket-badges { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
-
-/* Status badges */
-.status-badge {
-  font-size: 10px; font-weight: 600; padding: 1px 7px; border-radius: 10px;
-  text-transform: capitalize; letter-spacing: 0.02em;
-}
-.status-done { background: var(--green-bg); color: var(--green); }
-.status-inprogress { background: var(--yellow-bg); color: var(--yellow); }
-.status-todo { background: var(--blue-bg); color: var(--blue); }
-.status-backlog { background: var(--slate-bg); color: var(--slate); }
-
-/* Priority badges */
-.priority-badge {
-  font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 4px;
-  font-variant-numeric: tabular-nums;
-}
-.priority-P0 { background: var(--red-bg); color: var(--red); }
-.priority-P1 { background: var(--orange-bg); color: var(--orange); }
-.priority-P2 { background: var(--yellow-bg); color: var(--yellow); }
-.priority-P3 { background: var(--slate-bg); color: var(--slate); }
-
-/* Tags */
-.tags { display: flex; gap: 4px; flex-wrap: wrap; }
-.tag {
-  font-size: 10px; padding: 1px 6px; border-radius: 4px;
-  background: var(--bg-elevated); color: var(--text-secondary);
-}
-
-/* Loading / Error states */
-.loading {
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 16px; padding: 80px 20px; color: var(--text-muted);
-}
-.spinner { width: 32px; height: 32px; border: 3px solid var(--border-light); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
-.error-state {
-  text-align: center; padding: 60px 20px; color: var(--red);
-}
-.error-state p { margin-top: 8px; font-size: 13px; color: var(--text-secondary); }
-
-/* Empty state */
-.empty-state {
-  text-align: center; padding: 60px 20px; color: var(--text-muted);
-  grid-column: 1 / -1;
-}
-.empty-state svg { width: 48px; height: 48px; margin-bottom: 12px; opacity: 0.4; }
-.empty-state h3 { font-size: 16px; font-weight: 500; color: var(--text-secondary); margin-bottom: 4px; }
-.empty-state p { font-size: 13px; }
-
-/* Footer */
-.footer {
-  margin-top: auto; padding: 20px 0; border-top: 1px solid var(--border-light);
-  display: flex; align-items: center; justify-content: space-between;
-  font-size: 11px; color: var(--text-muted);
-}
-.footer-version { font-weight: 500; }
-.footer-refresh { }
-
-/* Loading skeleton */
-.skeleton { background: linear-gradient(90deg, var(--bg-elevated) 25%, var(--bg-surface-hover) 50%, var(--bg-elevated) 75%); background-size: 200% 100%; animation: shimmer 1.5s infinite; border-radius: 4px; }
-@keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
-.skeleton-card { height: 140px; border-radius: var(--radius); margin-bottom: 12px; }
-.skeleton-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
-
-/* Scrollbar */
-::-webkit-scrollbar { width: 6px; }
-::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: var(--bg-elevated); border-radius: 3px; }
-::-webkit-scrollbar-thumb:hover { background: var(--border-light); }
-
-/* Responsive */
-@media (max-width: 768px) {
-  .app { padding: 16px 12px 0; }
-  .header { flex-direction: column; align-items: flex-start; gap: 12px; }
-  .header-right { width: 100%; justify-content: space-between; }
-  .stats-bar { grid-template-columns: repeat(2, 1fr); }
-  .projects-grid { grid-template-columns: 1fr; }
-  .ticket-item { flex-wrap: wrap; gap: 6px; }
-  .ticket-name { width: 100%; order: -1; white-space: normal; }
-  .ticket-badges { margin-left: auto; }
-  .footer { flex-direction: column; gap: 4px; text-align: center; }
-}
-
-@media (max-width: 480px) {
-  .stats-bar { grid-template-columns: 1fr 1fr; }
-  .stat-value { font-size: 20px; }
-}
+body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
+button { font: inherit; cursor: pointer; border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 6px; padding: 4px 10px; }
+button:hover { background: var(--surface-2); }
+button.danger { border-color: var(--red); color: var(--red); }
+button.go { border-color: var(--green); color: var(--green); }
+select { font: inherit; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; }
+code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+.app { max-width: 1400px; margin: 0 auto; padding: 20px 20px 40px; }
+.header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+.header h1 { font-size: 18px; font-weight: 600; margin-right: 8px; }
+.header .spacer { flex: 1; }
+.muted { color: var(--muted); }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 16px; }
+.tab { padding: 8px 14px; border: none; background: none; color: var(--text-2); border-bottom: 2px solid transparent; border-radius: 0; }
+.tab.active { color: var(--text); border-bottom-color: var(--accent); }
+.badge { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+.b-backlog { background: var(--elevated); color: var(--text-2); } .b-todo { background: var(--blue-bg); color: var(--blue); }
+.b-inprogress { background: var(--yellow-bg); color: var(--yellow); } .b-review { background: var(--purple-bg); color: var(--purple); }
+.b-blocked { background: var(--red-bg); color: var(--red); } .b-done { background: var(--green-bg); color: var(--green); }
+.b-ok { background: var(--green-bg); color: var(--green); } .b-red { background: var(--red-bg); color: var(--red); } .b-warn { background: var(--orange-bg); color: var(--orange); }
+.stop-banner { background: var(--red-bg); border: 1px solid var(--red); color: var(--red); padding: 8px 12px; border-radius: var(--radius); margin-bottom: 12px; display: none; }
+.board { display: grid; grid-template-columns: repeat(6, minmax(170px, 1fr)); gap: 10px; overflow-x: auto; }
+.col { background: var(--surface); border-radius: var(--radius); padding: 8px; min-height: 120px; }
+.col h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--text-2); margin: 2px 4px 8px; display: flex; justify-content: space-between; }
+.card { background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 8px; margin-bottom: 6px; cursor: pointer; }
+.card:hover { border-color: var(--accent); }
+.card .id { font-size: 11px; color: var(--muted); }
+.card .name { font-size: 13px; margin: 2px 0 4px; }
+.card .meta { display: flex; gap: 4px; flex-wrap: wrap; font-size: 11px; color: var(--text-2); }
+.list .row { display: grid; grid-template-columns: 170px 150px 70px 90px 110px 1fr; gap: 8px; padding: 6px 8px; border-bottom: 1px solid var(--surface); font-size: 12px; align-items: start; }
+.list .row:hover { background: var(--surface); }
+.alert { padding: 10px 12px; border-radius: var(--radius); background: var(--surface); margin-bottom: 8px; display: flex; gap: 10px; align-items: center; }
+.alert .msg { flex: 1; }
+.panel { position: fixed; top: 0; right: 0; width: min(620px, 100vw); height: 100vh; background: var(--surface); border-left: 1px solid var(--border); overflow-y: auto; padding: 20px; display: none; box-shadow: -8px 0 24px rgba(0,0,0,.4); }
+.panel.open { display: block; }
+.panel h2 { font-size: 16px; margin-bottom: 4px; }
+.panel h4 { font-size: 12px; text-transform: uppercase; color: var(--text-2); margin: 16px 0 6px; }
+.panel ul { list-style: none; } .panel li { padding: 3px 0; font-size: 13px; }
+.kv { display: grid; grid-template-columns: 110px 1fr; gap: 2px 10px; font-size: 13px; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--surface); vertical-align: top; }
+th { color: var(--text-2); font-weight: 500; }
+.empty { color: var(--muted); padding: 24px; text-align: center; }
 </style>
 </head>
 <body>
-<div class="app" id="app">
-  <!-- Header -->
-  <header class="header">
-    <div class="header-left">
-      <div class="logo">lore <span>dashboard</span></div>
-    </div>
-    <div class="header-right">
-      <span id="lastRefresh"></span>
-      <button class="refresh-btn" onclick="loadDashboard()">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/></svg>
-        Refresh
-      </button>
-    </div>
-  </header>
-
-  <!-- Stats Bar -->
-  <div id="statsBar" class="stats-bar"></div>
-
-  <!-- Project Grid -->
-  <div id="projectGrid" class="projects-grid"></div>
-
-  <!-- Footer -->
-  <footer class="footer">
-    <div class="footer-version">lore v0.1.0</div>
-    <div class="footer-refresh" id="footerRefresh">—</div>
-  </footer>
+<div class="app">
+  <div class="header">
+    <h1>lore</h1>
+    <select id="project"></select>
+    <span class="spacer"></span>
+    <span class="muted mono" id="updated"></span>
+    <button id="stopProject" class="danger" title="Conductor runs for this project halt before their next step">STOP project</button>
+    <button id="stopAll" class="danger" title="Every project">STOP all</button>
+  </div>
+  <div class="stop-banner" id="stopBanner"></div>
+  <div class="tabs">
+    <button class="tab active" data-view="board">Board</button>
+    <button class="tab" data-view="feed">Live feed</button>
+    <button class="tab" data-view="alerts">Alerts <span id="alertCount"></span></button>
+    <button class="tab" data-view="runs">Runs</button>
+    <button class="tab" data-view="contracts">Contracts</button>
+  </div>
+  <div id="view"></div>
 </div>
+<div class="panel" id="panel"></div>
 
 <script>
-const LORE_VERSION = '0.1.0';
-let expandedProject = null;
+const TOKEN = document.querySelector('meta[name="lore-token"]').content;
+const STATUSES = ['backlog', 'todo', 'inprogress', 'review', 'blocked', 'done'];
+const state = { view: 'board', project: null, projects: [], detail: null };
 
-async function loadDashboard() {
-  const grid = document.getElementById('projectGrid');
-  const statsBar = document.getElementById('statsBar');
-  const refreshEl = document.getElementById('lastRefresh');
-  const footerRefresh = document.getElementById('footerRefresh');
-  const now = new Date();
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const badge = (cls, text) => `<span class="badge b-${esc(cls)}">${esc(text)}</span>`;
+const short = h => (h || '').slice(0, 8);
+const when = ts => ts ? new Date(ts).toLocaleString() : '';
 
-  const timeStr = now.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-  const dateStr = now.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
-  refreshEl.textContent = `${dateStr} ${timeStr}`;
-  footerRefresh.textContent = `Last refreshed: ${dateStr} ${timeStr}`;
+async function get(path) {
+  const r = await fetch(path, { cache: 'no-store' });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || r.status);
+  return j;
+}
+async function post(path, body) {
+  const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Lore-Token': TOKEN }, body: JSON.stringify(body) });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || r.status);
+  return j;
+}
 
-  // Show skeletons
-  statsBar.innerHTML = Array(5).fill('').map(() =>
-    `<div class="stat-card"><div class="skeleton" style="height:12px;width:60px;margin-bottom:6px"></div><div class="skeleton" style="height:28px;width:80px"></div></div>`
-  ).join('');
-  grid.innerHTML = '<div class="skeleton-grid">' + Array(3).fill('').map(() =>
-    '<div class="skeleton skeleton-card"></div>'
-  ).join('') + '</div>';
+async function loadProjects() {
+  state.projects = await get('/api/v2/projects');
+  const sel = document.getElementById('project');
+  const saved = localStorage.getItem('lore.project');
+  if (!state.project) state.project = (state.projects.find(p => p.uid === saved) || state.projects[0] || {}).uid || null;
+  sel.innerHTML = state.projects.map(p => `<option value="${esc(p.uid)}" ${p.uid === state.project ? 'selected' : ''}>${esc(p.name)} (${p.total})${p.stopped ? ' ⏹' : ''}</option>`).join('');
+}
 
+function current() { return state.projects.find(p => p.uid === state.project); }
+
+async function renderBoard() {
+  if (!state.project) return '<div class="empty">No projects registered on this machine.</div>';
+  const b = await get(`/api/board?session=${encodeURIComponent(state.project)}`);
+  return `<div class="board">${STATUSES.map(s => `
+    <div class="col"><h3>${s} <span>${b.columns[s].length}</span></h3>
+      ${b.columns[s].map(t => `
+        <div class="card" onclick="openTicket('${esc(t.id)}')">
+          <div class="id">${esc(t.id)} · ${esc(t.priority)}</div>
+          <div class="name">${esc(t.name)}</div>
+          <div class="meta">
+            ${t.assigned_to ? `<span>👤 ${esc(t.assigned_to)}</span>` : ''}
+            ${t.attempts ? `<span>attempt ${t.attempts}/${t.max_attempts}</span>` : ''}
+            ${t.gate_ready ? badge('ok', 'gate ready') : ''}
+            ${t.manual_open ? badge('warn', `${t.manual_open} manual`) : ''}
+            ${t.review ? badge(t.review.verdict === 'approve' ? 'ok' : 'red', `${t.review.reviewer}: ${t.review.verdict}`) : ''}
+            ${t.run ? `<span class="mono">⚙ ${esc(t.run.state)}</span>` : ''}
+          </div>
+        </div>`).join('') || '<div class="muted" style="padding:6px 4px;font-size:12px">—</div>'}
+    </div>`).join('')}</div>`;
+}
+
+async function renderFeed() {
+  const evs = await get(`/api/events?limit=200${state.project ? `&session=${encodeURIComponent(state.project)}` : ''}`);
+  if (!evs.length) return '<div class="empty">No events yet.</div>';
+  return `<div class="list">${evs.map(e => `
+    <div class="row">
+      <span class="muted mono">${esc(when(e.ts))}</span>
+      <span class="mono">${esc(e.action)}</span>
+      <span>${badge(['ok','approve','set'].includes(e.result) ? 'ok' : ['error','blocked','forced','red','timeout'].includes(e.result) ? 'red' : 'warn', e.result)}</span>
+      <span>${e.ticket ? `<a href="#" onclick="openTicket('${esc(e.ticket)}');return false" style="color:var(--accent)">${esc(e.ticket)}</a>` : ''}</span>
+      <span class="muted">${esc(e.actor)}</span>
+      <span>${esc(e.detail)}</span>
+    </div>`).join('')}</div>`;
+}
+
+async function renderAlerts() {
+  const alerts = await get('/api/alerts');
+  document.getElementById('alertCount').textContent = alerts.length ? `(${alerts.length})` : '';
+  if (!alerts.length) return '<div class="empty">Nothing needs you right now.</div>';
+  return alerts.map(a => `
+    <div class="alert">
+      ${badge(a.level === 'action' ? 'red' : a.level === 'warn' ? 'warn' : 'backlog', a.level)}
+      <span class="muted">${esc(a.project || 'all')}</span>
+      ${a.ticket ? `<code>${esc(a.ticket)}</code>` : ''}
+      <span class="msg">${esc(a.message)}</span>
+      ${a.manual_open ? `<button class="go" onclick="approve('${esc(a.uid)}','${esc(a.ticket)}')">Approve manual</button>` : ''}
+      ${a.ticket && a.uid ? `<button onclick="state.project='${esc(a.uid)}';openTicket('${esc(a.ticket)}')">Open</button>` : ''}
+    </div>`).join('');
+}
+
+async function renderRuns() {
+  const r = await get('/api/runs');
+  const rows = r.projects.flatMap(p => p.runs.map(x => ({ p, x })));
+  const stops = r.projects.filter(p => p.stopped);
+  let html = '';
+  if (r.global_stop || stops.length) {
+    html += `<div class="alert">${badge('red', 'STOP')} <span class="msg">${r.global_stop ? 'Global STOP is set.' : ''} ${stops.map(p => esc(p.name)).join(', ')}</span>
+      ${r.global_stop ? `<button onclick="stop(null, true)">Clear global</button>` : ''}
+      ${stops.map(p => `<button onclick="stop('${esc(p.uid)}', true)">Clear ${esc(p.name)}</button>`).join('')}</div>`;
+  }
+  if (!rows.length) return html + '<div class="empty">No conductor runs yet (`lore conductor run`).</div>';
+  return html + `<table><tr><th>Project</th><th>Ticket</th><th>State</th><th>Attempt</th><th>Worker</th><th>Branch</th><th>Updated</th><th>Detail</th></tr>
+    ${rows.map(({ p, x }) => `<tr><td>${esc(p.name)}</td><td><code>${esc(x.ticket)}</code></td><td>${badge(x.state === 'done' ? 'ok' : x.state === 'blocked' ? 'red' : 'warn', x.state)}</td>
+      <td>${x.attempt}</td><td>${esc(x.worker)}</td><td class="mono">${esc(x.branch)}</td><td class="muted">${esc(when(x.updated))}</td><td>${esc(x.detail)}</td></tr>`).join('')}</table>`;
+}
+
+async function renderContracts() {
+  if (!state.project) return '';
+  const cs = await get(`/api/contracts?session=${encodeURIComponent(state.project)}`);
+  if (!cs.length) return '<div class="empty">No contracts: no feature doc has front matter (paths / flows / tickets / checks).</div>';
+  return `<table><tr><th>Contract</th><th>Flows</th><th>Tests</th><th>Tickets</th><th>Verified</th></tr>
+    ${cs.map(c => `<tr><td><code>${esc(c.doc)}</code></td>
+      <td>${c.flows.map(f => `<div><code>${esc(f.path)}</code> ${f.exists ? '' : badge('red', 'missing')}</div>`).join('')}</td>
+      <td>${c.tests.map(t => `<div><code>${esc(t)}</code></div>`).join('')}</td>
+      <td>${c.tickets.map(t => `<div><a href="#" onclick="openTicket('${esc(t.id)}');return false" style="color:var(--accent)">${esc(t.id)}</a> ${badge(t.status, t.status)}</div>`).join('')}</td>
+      <td class="mono">${esc(short(c.verified_at))}</td></tr>`).join('')}</table>`;
+}
+
+async function openTicket(id) {
+  state.detail = id;
+  const d = await get(`/api/ticket?session=${encodeURIComponent(state.project)}&id=${encodeURIComponent(id)}`);
+  const t = d.ticket;
+  const open = (t.manual || []).filter(m => !m.approved_by).length;
+  document.getElementById('panel').innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:start">
+      <div><div class="muted">${esc(d.project)} · ${esc(t.id)}</div><h2>${esc(t.name)}</h2></div>
+      <button onclick="closePanel()">✕</button>
+    </div>
+    <div class="kv" style="margin-top:8px">
+      <span class="muted">Status</span><span>${badge(t.status, t.status)}</span>
+      <span class="muted">Priority</span><span>${esc(t.priority)}</span>
+      <span class="muted">Assigned</span><span>${esc(t.assigned_to || '—')}</span>
+      <span class="muted">Attempts</span><span>${t.attempts || 0} of ${t.max_attempts || 2}</span>
+      ${d.run ? `<span class="muted">Run</span><span class="mono">${esc(d.run.state)} · ${esc(d.run.branch)}</span>` : ''}
+    </div>
+    ${t.description ? `<h4>Description</h4><div style="white-space:pre-wrap;font-size:13px">${esc(t.description)}</div>` : ''}
+    ${['inprogress','review','blocked'].includes(t.status) ? `<h4>Gate</h4>${d.blockers.length ? `<ul>${d.blockers.map(b => `<li>❌ ${esc(b)}</li>`).join('')}</ul>` : '<div>✅ ready for <code>lore ticket done</code></div>'}` : ''}
+    ${(t.verify || []).length ? `<h4>Verify</h4><ul>${t.verify.map(v => `<li><b>${esc(v.name)}</b> <code>${esc(v.cmd)}</code> ${v.expect === 'red_then_green' ? badge('warn', 'red→green') : ''}</li>`).join('')}</ul>` : ''}
+    ${(t.manual || []).length ? `<h4>Manual ${open ? `<button class="go" style="margin-left:8px" onclick="approve('${esc(d.uid)}','${esc(t.id)}')">Approve ${open} open</button>` : ''}</h4>
+      <ul>${t.manual.map(m => `<li>${m.approved_by ? '✅' : '⏳'} ${esc(m.text)} ${m.approved_by ? `<span class="muted">— ${esc(m.approved_by)}</span>` : ''}</li>`).join('')}</ul>` : ''}
+    ${(t.protect || []).length ? `<h4>Protected</h4><div class="mono">${t.protect.map(esc).join(', ')}</div>` : ''}
+    ${t.review ? `<h4>Review</h4><div>${badge(t.review.verdict === 'approve' ? 'ok' : 'red', t.review.verdict)} by ${esc(t.review.reviewer)} at <code>${esc(short(t.review.head))}</code> ${esc(t.review.notes || '')}</div>` : ''}
+    ${d.records.length ? `<h4>Inspect records</h4><ul>${d.records.slice().reverse().map(r => `<li>#${r.n} ${badge(r.ok ? 'ok' : 'red', r.ok ? 'green' : 'red')} <code>${esc(short(r.head))}</code> <span class="muted">${esc(when(r.at))}</span>
+      ${r.checks.filter(c => !c.ok).map(c => `<div class="mono" style="color:var(--red);margin-left:12px">${esc(c.name)}: ${esc((c.tail || '').split('\n').filter(Boolean).pop() || '')}</div>`).join('')}</li>`).join('')}</ul>` : ''}
+    <h4>History</h4><ul>${(t.logs || []).slice().reverse().map(l => `<li><span class="muted mono">${esc(when(l.at))}</span> <b>${esc(l.event)}</b> ${esc(l.detail || '')}</li>`).join('')}</ul>`;
+  document.getElementById('panel').classList.add('open');
+}
+function closePanel() { state.detail = null; document.getElementById('panel').classList.remove('open'); }
+
+async function approve(uid, ticket) {
+  const by = prompt(`Approve the open manual items on ${ticket}. Your name:`);
+  if (!by) return;
   try {
-    const res = await fetch('/api/projects');
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
-    renderDashboard(data);
-  } catch (err) {
-    statsBar.innerHTML = '';
-    grid.innerHTML = `
-      <div class="error-state">
-        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-        <h3>Failed to load dashboard</h3>
-        <p>${err.message} — Is the lore server running on port 8080?</p>
-      </div>
-    `;
-  }
+    const r = await post('/api/approve', { session: uid, ticket, by });
+    alert(r.done ? `${ticket} approved and done.` : `Approved ${r.approved} item(s). Not done yet:\n- ${r.blockers.join('\n- ')}`);
+  } catch (e) { alert(e.message); }
+  refresh();
 }
 
-function renderDashboard(data) {
-  const { projects, stats } = data;
-  renderStatsBar(stats);
-  renderProjectGrid(projects);
+async function stop(uid, clear) {
+  const what = uid ? (state.projects.find(p => p.uid === uid) || {}).name : 'every project';
+  if (!clear && !confirm(`STOP conductor runs for ${what}? They halt before their next step.`)) return;
+  try { await post('/api/stop', uid ? { session: uid, clear } : { all: true, clear }); } catch (e) { alert(e.message); }
+  refresh();
 }
 
-function renderStatsBar(stats) {
-  const bar = document.getElementById('statsBar');
-  const donePct = stats.total_tickets > 0 ? ((stats.total_done / stats.total_tickets) * 100).toFixed(1) : 0;
-  const todoPct = stats.total_tickets > 0 ? ((stats.total_todo / stats.total_tickets) * 100).toFixed(1) : 0;
-
-  bar.innerHTML = `
-    <div class="stat-card">
-      <div class="stat-label">Projects</div>
-      <div class="stat-value" style="color:var(--accent)">${stats.total_projects}</div>
-    </div>
-    <div class="stat-card">
-      <div class="stat-label">Total Tickets</div>
-      <div class="stat-value">${stats.total_tickets}</div>
-    </div>
-    <div class="stat-card">
-      <div class="stat-label">Done</div>
-      <div class="stat-value" style="color:var(--green)">${stats.total_done}</div>
-      <div class="stat-sub">${donePct}% complete</div>
-      <div class="stat-bar-vis"><div class="stat-bar-fill" style="width:${donePct}%;background:var(--green)"></div></div>
-    </div>
-    <div class="stat-card">
-      <div class="stat-label">In Progress</div>
-      <div class="stat-value" style="color:var(--yellow)">${stats.total_inprogress}</div>
-    </div>
-    <div class="stat-card">
-      <div class="stat-label">Todo</div>
-      <div class="stat-value" style="color:var(--blue)">${stats.total_todo}</div>
-      <div class="stat-sub">${stats.total_backlog} backlog</div>
-      <div class="stat-bar-vis"><div class="stat-bar-fill" style="width:${todoPct}%;background:var(--blue)"></div></div>
-    </div>
-  `;
-}
-
-function renderProjectGrid(projects) {
-  const grid = document.getElementById('projectGrid');
-
-  if (!projects || projects.length === 0) {
-    grid.innerHTML = `
-      <div class="empty-state">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
-        <h3>No projects yet</h3>
-        <p>Create your first project with <code>lore create project</code></p>
-      </div>
-    `;
-    return;
-  }
-
-  grid.innerHTML = projects.map(p => {
-    const donePct = p.total > 0 ? ((p.done / p.total) * 100) : 0;
-    const inprogPct = p.total > 0 ? ((p.inprogress / p.total) * 100) : 0;
-    const todoPct = p.total > 0 ? ((p.todo / p.total) * 100) : 0;
-    const backlogPct = p.total > 0 ? ((p.backlog / p.total) * 100) : 0;
-
-    const isActive = expandedProject === p.uid;
-
-    return `
-      <div class="project-card${isActive ? ' active' : ''}" data-uid="${p.uid}" onclick="toggleProject('${p.uid}')">
-        <div class="project-card-header">
-          <div class="project-info">
-            <div class="project-name">
-              ${p.project}
-              <span class="project-shorthand">${p.shorthand}</span>
-            </div>
-            <div class="project-desc">${escapeHtml(p.description || '')}</div>
-            <div class="project-meta">
-              <span>📁 ${p.working_dir || ''}</span>
-              <span>📅 ${p.created_at || ''}</span>
-            </div>
-          </div>
-          <div class="project-stats-dots">
-            <div class="project-total">${p.total}</div>
-            <div class="project-total-label">tickets</div>
-          </div>
-        </div>
-        <div class="progress-bar-container">
-          <div class="progress-bar">
-            ${donePct > 0 ? `<div class="progress-segment progress-done" style="width:${donePct}%"></div>` : ''}
-            ${inprogPct > 0 ? `<div class="progress-segment progress-inprogress" style="width:${inprogPct}%"></div>` : ''}
-            ${todoPct > 0 ? `<div class="progress-segment progress-todo" style="width:${todoPct}%"></div>` : ''}
-            ${backlogPct > 0 ? `<div class="progress-segment progress-backlog" style="width:${backlogPct}%"></div>` : ''}
-          </div>
-        </div>
-        <div class="ticket-breakdown">
-          <div class="ticket-breakdown-item">
-            <span class="ticket-breakdown-dot dot-done"></span>
-            Done <span class="breakdown-count">${p.done}</span>
-          </div>
-          <div class="ticket-breakdown-item">
-            <span class="ticket-breakdown-dot dot-inprogress"></span>
-            In Progress <span class="breakdown-count">${p.inprogress}</span>
-          </div>
-          <div class="ticket-breakdown-item">
-            <span class="ticket-breakdown-dot dot-todo"></span>
-            Todo <span class="breakdown-count">${p.todo}</span>
-          </div>
-          <div class="ticket-breakdown-item">
-            <span class="ticket-breakdown-dot dot-backlog"></span>
-            Backlog <span class="breakdown-count">${p.backlog}</span>
-          </div>
-        </div>
-        <div class="ticket-section">
-          <div class="ticket-section-header">Tickets</div>
-          <ul class="ticket-list" id="ticketList-${p.uid}">
-            <li class="loading" style="padding:16px"><div class="spinner" style="width:18px;height:18px;border-width:2px"></div><span style="font-size:12px">Loading tickets...</span></li>
-          </ul>
-        </div>
-      </div>
-    `;
-  }).join('');
-
-  // Auto-load tickets for the active project
-  if (expandedProject) {
-    loadTickets(expandedProject);
-  }
-}
-
-function toggleProject(uid) {
-  const prev = expandedProject;
-  // Collapse previous
-  if (prev && prev !== uid) {
-    const prevCard = document.querySelector(`.project-card[data-uid="${prev}"]`);
-    if (prevCard) prevCard.classList.remove('active');
-  }
-
-  const card = document.querySelector(`.project-card[data-uid="${uid}"]`);
-  if (!card) return;
-
-  const isOpening = prev !== uid;
-  expandedProject = isOpening ? uid : null;
-
-  if (isOpening) {
-    card.classList.add('active');
-    loadTickets(uid);
-  } else {
-    card.classList.remove('active');
-  }
-}
-
-async function loadTickets(uid) {
-  const list = document.getElementById(`ticketList-${uid}`);
-  if (!list) return;
-
-  // If already loaded with content, skip
-  if (list.dataset.loaded === 'true') return;
-
+const VIEWS = { board: renderBoard, feed: renderFeed, alerts: renderAlerts, runs: renderRuns, contracts: renderContracts };
+let busy = false;
+async function refresh() {
+  if (busy) return;
+  busy = true;
   try {
-    const res = await fetch(`/api/tickets?session=${uid}`);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
-    renderTickets(list, data.tickets);
-    list.dataset.loaded = 'true';
-  } catch (err) {
-    list.innerHTML = `<li class="error-state" style="padding:16px;font-size:12px">Failed to load: ${err.message}</li>`;
-  }
+    await loadProjects();
+    const p = current();
+    const banner = document.getElementById('stopBanner');
+    banner.style.display = p && p.stopped ? 'block' : 'none';
+    banner.innerHTML = p && p.stopped ? `⏹ STOP is set for ${esc(p.name)} — conductor runs halt before their next step. <button onclick="stop('${esc(p.uid)}', true)">Clear</button>` : '';
+    document.getElementById('view').innerHTML = await VIEWS[state.view]();
+    if (state.view !== 'alerts') get('/api/alerts').then(a => document.getElementById('alertCount').textContent = a.length ? `(${a.length})` : '').catch(() => {});
+    if (state.detail) await openTicket(state.detail);
+    document.getElementById('updated').textContent = `updated ${new Date().toLocaleTimeString()}`;
+  } catch (e) {
+    document.getElementById('view').innerHTML = `<div class="empty">Couldn't load: ${esc(e.message)}</div>`;
+  } finally { busy = false; }
 }
 
-function renderTickets(list, tickets) {
-  if (!tickets || tickets.length === 0) {
-    list.innerHTML = `<li style="padding:16px;text-align:center;color:var(--text-muted);font-size:12px">No tickets in this session</li>`;
-    return;
-  }
-
-  list.innerHTML = tickets.map(t => {
-    const statusClass = `status-${t.status}`;
-    const priorityClass = `priority-${t.priority}`;
-    const statusLabel = t.status === 'inprogress' ? 'in prog' : t.status;
-
-    return `
-      <li class="ticket-item">
-        <span class="ticket-id">${escapeHtml(t.id)}</span>
-        <span class="ticket-name">${escapeHtml(t.name)}</span>
-        <div class="ticket-badges">
-          <div class="tags">
-            ${(t.tags || []).map(tag => `<span class="tag">${escapeHtml(tag)}</span>`).join('')}
-          </div>
-          <span class="priority-badge ${priorityClass}">${escapeHtml(t.priority)}</span>
-          <span class="status-badge ${statusClass}">${statusLabel}</span>
-        </div>
-      </li>
-    `;
-  }).join('');
-}
-
-function escapeHtml(str) {
-  if (!str) return '';
-  const div = document.createElement('div');
-  div.textContent = str;
-  return div.innerHTML;
-}
-
-// Initial load on page ready
-document.addEventListener('DOMContentLoaded', loadDashboard);
+document.querySelectorAll('.tab').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x === b));
+  state.view = b.dataset.view; refresh();
+});
+document.getElementById('project').onchange = e => { state.project = e.target.value; localStorage.setItem('lore.project', state.project); closePanel(); refresh(); };
+document.getElementById('stopProject').onclick = () => state.project && stop(state.project, false);
+document.getElementById('stopAll').onclick = () => stop(null, false);
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closePanel(); });
+refresh();
+setInterval(refresh, 4000);
 </script>
 </body>
 </html>

@@ -871,65 +871,127 @@ pub fn cmd_status(json: bool) -> anyhow::Result<()> {
 }
 
 pub fn cmd_stop(clear: bool, all: bool) -> anyhow::Result<()> {
-    let p = Project::resolve(None).ok();
-    let target = if all {
-        PathBuf::from(format!("{}/.lore/STOP", std::env::var("HOME").unwrap_or_default()))
+    let uid = if all {
+        None
     } else {
-        let p = p
-            .as_ref()
-            .ok_or_else(|| anyhow::anyhow!("not inside a lore project; use --all for every project"))?;
-        runs_dir(&p.uid).join("STOP")
+        Some(
+            Project::resolve(None)
+                .map_err(|_| anyhow::anyhow!("not inside a lore project; use --all for every project"))?
+                .uid,
+        )
     };
+    let target = set_stop(uid.as_deref(), clear)?;
     if clear {
-        let _ = std::fs::remove_file(&target);
         println!("STOP cleared ({})", target.display());
     } else {
-        atomic_write(
-            &target,
-            format!("stopped at {}\n", chrono::Utc::now().to_rfc3339()).as_bytes(),
-        )?;
         println!("STOP set ({}): runs halt before their next step", target.display());
     }
     Ok(())
 }
 
-/// Approve a parked ticket's manual items and run the gate.
-pub fn cmd_approve(id: &str, by: &str) -> anyhow::Result<()> {
-    let p = Project::resolve(None)?;
-    let cfg = config(&p)?;
-    events::note_ticket(id);
-    events::note_actor(by);
+/// What approving a ticket's manual items led to.
+#[derive(Debug, Serialize)]
+pub struct Approval {
+    pub approved: usize,
+    pub done: bool,
+    /// Why it isn't done yet, when it isn't.
+    pub blockers: Vec<String>,
+}
+
+/// Approve every open manual item on `id`, then try the gate — in the
+/// ticket's conductor worktree if it has one, else the project.
+pub fn approve(p: &Project, id: &str, by: &str) -> anyhow::Result<Approval> {
     let now = chrono::Utc::now().to_rfc3339();
-    with_ticket(&p, id, |t| {
+    let approved = with_ticket(p, id, |t| {
+        let mut n = 0;
         for m in t.manual.iter_mut().filter(|m| m.approved_by.is_none()) {
             m.approved_by = Some(by.to_string());
             m.approved_at = Some(now.clone());
+            n += 1;
         }
-        t.logs.push(log("manual_approved", &format!("all open items, by {by}")));
-        if t.status == TicketStatus::Blocked {
+        if n > 0 {
+            t.logs.push(log("manual_approved", &format!("{n} item(s) by {by}")));
+        }
+        if t.status == TicketStatus::Blocked && t.review.as_ref().is_some_and(|r| r.verdict == Verdict::Approve) {
             t.status = TicketStatus::Review;
         }
+        Ok(n)
+    })?;
+    let run = load_run(&p.uid, id);
+    let root = run
+        .as_ref()
+        .map(|r| r.worktree.clone())
+        .unwrap_or_else(|| p.root.clone());
+    let t = ticket(p, id)?;
+    if !matches!(t.status, TicketStatus::Review | TicketStatus::Inprogress) {
+        return Ok(Approval {
+            approved,
+            done: false,
+            blockers: vec![format!("{} is {}", id, t.status)],
+        });
+    }
+    let blockers = done_blockers(&root, &p.lore_dir, &t);
+    if !blockers.is_empty() {
+        return Ok(Approval {
+            approved,
+            done: false,
+            blockers,
+        });
+    }
+    let today = chrono::Local::now().date_naive().to_string();
+    with_ticket(p, id, |t| {
+        t.status = TicketStatus::Done;
+        t.completed_at = Some(today);
+        t.logs.push(log("completed", &format!("after manual approval by {by}")));
         Ok(())
     })?;
-    let Some(mut r) = load_run(&p.uid, id) else {
-        println!("Approved {id}'s manual items. It has no conductor run; close it with `lore ticket done {id}`.");
-        return Ok(());
-    };
-    let mut ctx = Ctx {
-        p: &p,
-        cfg: &cfg,
-        calls: 0,
-        max_calls: 0,
-        quiet: false,
-    };
-    let wp = Project {
-        root: r.worktree.clone(),
-        ..p.clone()
-    };
-    match finish(&mut ctx, &mut r, &wp)? {
-        Outcome::Done => Ok(()),
-        o => anyhow::bail!("{id}: {:?}", o),
+    if let Some(mut r) = run {
+        r.state = "done".into();
+        r.detail = Some(format!("manual items approved by {by}"));
+        save_run(&p.uid, &mut r)?;
     }
+    Ok(Approval {
+        approved,
+        done: true,
+        blockers: Vec::new(),
+    })
+}
+
+pub fn cmd_approve(id: &str, by: &str) -> anyhow::Result<()> {
+    let p = Project::resolve(None)?;
+    events::note_ticket(id);
+    events::note_actor(by);
+    let a = approve(&p, id, by)?;
+    if a.done {
+        println!(
+            "🏁 {id}: {} manual item(s) approved by {by}; the gate passed — done",
+            a.approved
+        );
+        Ok(())
+    } else {
+        anyhow::bail!(
+            "{id}: {} item(s) approved, but it can't close yet:\n  - {}",
+            a.approved,
+            a.blockers.join("\n  - ")
+        )
+    }
+}
+
+/// Set or lift STOP for one project (`Some(uid)`) or for everything (`None`).
+pub fn set_stop(uid: Option<&str>, clear: bool) -> anyhow::Result<PathBuf> {
+    let target = match uid {
+        Some(uid) => runs_dir(uid).join("STOP"),
+        None => PathBuf::from(format!("{}/.lore/STOP", std::env::var("HOME").unwrap_or_default())),
+    };
+    if clear {
+        let _ = std::fs::remove_file(&target);
+    } else {
+        atomic_write(
+            &target,
+            format!("stopped at {}\n", chrono::Utc::now().to_rfc3339()).as_bytes(),
+        )?;
+    }
+    Ok(target)
 }
 
 #[cfg(test)]

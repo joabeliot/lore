@@ -1,6 +1,8 @@
+use crate::dashboard_api as api;
 use crate::models::*;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::io::Read as _;
 use tiny_http::{Header, Response, Server};
 
 // ─── Response types ──────────────────────────────────────────────────────────
@@ -172,55 +174,124 @@ pub fn bind_addr(port: u16) -> String {
     format!("127.0.0.1:{}", port)
 }
 
-pub fn cmd_dashboard(port: u16) -> anyhow::Result<()> {
+pub fn cmd_dashboard(port: u16, open: bool) -> anyhow::Result<()> {
     let addr = bind_addr(port);
     let server = Server::http(&addr).map_err(|e| anyhow::anyhow!("Failed to start HTTP server on {}: {}", addr, e))?;
+    // Controls (STOP, approve) need this token, which only the served page has.
+    let token = uuid::Uuid::new_v4().simple().to_string();
 
-    println!("🔥 lore dashboard running at http://localhost:{}", port);
-
-    // Try to open browser
     let url = format!("http://localhost:{}", port);
-    #[cfg(target_os = "macos")]
-    {
-        let _ = std::process::Command::new("open").arg(&url).spawn();
+    println!("🔥 lore dashboard running at {}", url);
+    if open {
+        #[cfg(target_os = "macos")]
+        {
+            let _ = std::process::Command::new("open").arg(&url).spawn();
+        }
+        #[cfg(target_os = "linux")]
+        {
+            let _ = std::process::Command::new("xdg-open").arg(&url).spawn();
+        }
     }
-    #[cfg(target_os = "linux")]
-    {
-        let _ = std::process::Command::new("xdg-open").arg(&url).spawn();
-    }
-
     println!("Press Ctrl+C to stop");
 
-    for request in server.incoming_requests() {
+    for mut request in server.incoming_requests() {
         let url = request.url().to_string();
         let method = request.method().as_str().to_string();
+        let header = |name: &str| {
+            request
+                .headers()
+                .iter()
+                .find(|h| h.field.as_str().as_str().eq_ignore_ascii_case(name))
+                .map(|h| h.value.as_str().to_string())
+        };
+        let host = header("Host");
+        let sent_token = header("X-Lore-Token");
 
-        let response = handle_request(&url, &method);
-
-        let content_type = match response {
-            ApiResponse::Html(_) => "text/html; charset=utf-8",
-            ApiResponse::Json(_) => "application/json",
-            ApiResponse::NotFound | ApiResponse::ServerError(_) => "application/json",
+        let (status, content_type, body) = if !api::host_ok(host.as_deref(), port) {
+            (
+                403,
+                "application/json",
+                r#"{"error":"Host must be localhost or 127.0.0.1"}"#.to_string(),
+            )
+        } else if method == "POST" {
+            if sent_token.as_deref() != Some(token.as_str()) {
+                (
+                    403,
+                    "application/json",
+                    r#"{"error":"missing or wrong X-Lore-Token"}"#.to_string(),
+                )
+            } else {
+                let mut raw = String::new();
+                let _ = std::io::Read::take(request.as_reader(), 64 * 1024).read_to_string(&mut raw);
+                let body: serde_json::Value = serde_json::from_str(&raw).unwrap_or(serde_json::Value::Null);
+                let path = url.split('?').next().unwrap_or("");
+                let result = match path {
+                    "/api/stop" => api::post_stop(&body),
+                    "/api/approve" => api::post_approve(&body),
+                    _ => Err(anyhow::anyhow!("not found")),
+                };
+                match result {
+                    Ok(v) => (200, "application/json", v.to_string()),
+                    Err(e) if e.to_string() == "not found" => {
+                        (404, "application/json", r#"{"error":"Not found"}"#.to_string())
+                    }
+                    Err(e) => (
+                        400,
+                        "application/json",
+                        serde_json::json!({"error": e.to_string()}).to_string(),
+                    ),
+                }
+            }
+        } else {
+            let path = url.split('?').next().unwrap_or("");
+            let q = api::query(&url);
+            let limit = q.get("limit").and_then(|l| l.parse().ok()).unwrap_or(200);
+            let v2 = match path {
+                "/" | "/index.html" => Some(Ok(serde_json::Value::String(HTML.replace("__LORE_TOKEN__", &token)))),
+                "/api/v2/projects" => Some(api::api_projects()),
+                "/api/board" => Some(
+                    q.get("session")
+                        .ok_or_else(|| anyhow::anyhow!("missing session"))
+                        .and_then(|u| api::api_board(u)),
+                ),
+                "/api/ticket" => Some(match (q.get("session"), q.get("id")) {
+                    (Some(u), Some(id)) => api::api_ticket(u, id),
+                    _ => Err(anyhow::anyhow!("missing session or id")),
+                }),
+                "/api/events" => Some(api::api_events(q.get("session").map(String::as_str), limit)),
+                "/api/runs" => Some(api::api_runs()),
+                "/api/alerts" => Some(api::api_alerts()),
+                "/api/contracts" => Some(
+                    q.get("session")
+                        .ok_or_else(|| anyhow::anyhow!("missing session"))
+                        .and_then(|u| api::api_contracts(u)),
+                ),
+                _ => None,
+            };
+            match v2 {
+                Some(Ok(serde_json::Value::String(html))) if path == "/" || path == "/index.html" => {
+                    (200, "text/html; charset=utf-8", html)
+                }
+                Some(Ok(v)) => (200, "application/json", v.to_string()),
+                Some(Err(e)) => (
+                    400,
+                    "application/json",
+                    serde_json::json!({"error": e.to_string()}).to_string(),
+                ),
+                None => match handle_request(&url, &method) {
+                    ApiResponse::Json(j) => (200, "application/json", j),
+                    ApiResponse::NotFound => (404, "application/json", r#"{"error":"Not found"}"#.to_string()),
+                    ApiResponse::ServerError(e) => {
+                        (500, "application/json", serde_json::json!({"error": e}).to_string())
+                    }
+                },
+            }
         };
 
-        let (status_code, body_bytes) = match &response {
-            ApiResponse::Html(h) => (200, h.as_bytes().to_vec()),
-            ApiResponse::Json(json) => (200, json.as_bytes().to_vec()),
-            ApiResponse::NotFound => (404, b"{\"error\":\"Not found\"}".to_vec()),
-            ApiResponse::ServerError(e) => (
-                500,
-                format!("{{\"error\":\"{}\"}}", e.replace('"', "\\\""))
-                    .as_bytes()
-                    .to_vec(),
-            ),
-        };
-
-        let ct_header = Header::from_bytes("Content-Type", content_type).unwrap();
-
-        let resp = Response::from_string(String::from_utf8_lossy(&body_bytes).to_string())
-            .with_status_code(status_code)
-            .with_header(ct_header);
-
+        let resp = Response::from_string(body)
+            .with_status_code(status)
+            .with_header(Header::from_bytes("Content-Type", content_type).unwrap())
+            .with_header(Header::from_bytes("Cache-Control", "no-store").unwrap());
         let _ = request.respond(resp);
     }
 
@@ -230,7 +301,6 @@ pub fn cmd_dashboard(port: u16) -> anyhow::Result<()> {
 // ─── Routing ─────────────────────────────────────────────────────────────────
 
 enum ApiResponse {
-    Html(String),
     Json(String),
     NotFound,
     ServerError(String),
@@ -238,7 +308,6 @@ enum ApiResponse {
 
 fn handle_request(url: &str, _method: &str) -> ApiResponse {
     match url {
-        "/" | "/index.html" => ApiResponse::Html(HTML.to_string()),
         "/api/overview" => json_or_error(build_overview_response()),
         "/api/projects" => json_or_error(build_projects_response()),
         "/api/stats" => json_or_error(build_stats_response()),
