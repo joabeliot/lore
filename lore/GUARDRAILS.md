@@ -33,7 +33,6 @@ standard than the projects it guards.
 ## Data-loss hazards in the CLI today (LOR-7): do not trigger these on real projects
 - `lore delete project` deletes the whole `lore/` folder with no prompt (docs claim it keeps project files).
 - Re-running `lore create project` on an existing project silently empties its ticket list.
-- Parallel `lore ticket add` loses tickets (20 parallel adds gave 19). Run ticket writes one at a time.
 - Commit or back up `lore/` before running any of these, and never run them on this repo's own `lore/`.
 
 ## Known issues being fixed (see decisions/conductor-and-gates.md, F1–F9)

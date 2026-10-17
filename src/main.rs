@@ -1,6 +1,8 @@
 mod commands;
 mod dashboard;
 mod models;
+mod proc;
+mod store;
 
 use clap::{Parser, Subcommand};
 
@@ -271,13 +273,7 @@ fn main() {
                 description,
                 wrk_dir,
                 shorthand,
-            } => commands::cmd_create_project(
-                unzip.clone(),
-                name,
-                description,
-                wrk_dir,
-                shorthand,
-            ),
+            } => commands::cmd_create_project(unzip.clone(), name, description, wrk_dir, shorthand),
         },
         Commands::Recall { input, json } => commands::cmd_recall(input, *json),
         Commands::List { list_cmd } => match list_cmd {
@@ -310,14 +306,8 @@ fn main() {
                 session,
                 status,
                 priority,
-            } => commands::cmd_ticket_list(
-                session.as_deref(),
-                status.as_deref(),
-                priority.as_deref(),
-            ),
-            TicketCommands::Show { session, ticket_id } => {
-                commands::cmd_ticket_show(session.as_deref(), ticket_id)
-            }
+            } => commands::cmd_ticket_list(session.as_deref(), status.as_deref(), priority.as_deref()),
+            TicketCommands::Show { session, ticket_id } => commands::cmd_ticket_show(session.as_deref(), ticket_id),
             TicketCommands::Schedule { session, ticket_id } => {
                 commands::cmd_ticket_schedule(session.as_deref(), ticket_id)
             }
@@ -326,9 +316,7 @@ fn main() {
                 ticket_id,
                 agent,
             } => commands::cmd_ticket_start(session.as_deref(), ticket_id, agent),
-            TicketCommands::Done { session, ticket_id } => {
-                commands::cmd_ticket_done(session.as_deref(), ticket_id)
-            }
+            TicketCommands::Done { session, ticket_id } => commands::cmd_ticket_done(session.as_deref(), ticket_id),
             TicketCommands::Edit {
                 session,
                 ticket_id,
@@ -353,9 +341,7 @@ fn main() {
             SessionCommands::Close { input } => commands::cmd_session_close(input),
             SessionCommands::Status { input } => commands::cmd_session_status(input),
             SessionCommands::Attach { wrk_dir } => commands::cmd_session_attach(wrk_dir),
-            SessionCommands::Log { input, message } => {
-                commands::cmd_session_log(input, message)
-            }
+            SessionCommands::Log { input, message } => commands::cmd_session_log(input, message),
         },
         Commands::Inspect { input, ticket_id } => commands::cmd_inspect(input, ticket_id),
         Commands::Edit { edit_cmd } => match edit_cmd {
@@ -365,7 +351,13 @@ fn main() {
                 description,
                 shorthand,
                 wrk_dir,
-            } => commands::cmd_edit_project(input, name.as_deref(), description.as_deref(), shorthand.as_deref(), wrk_dir.as_deref()),
+            } => commands::cmd_edit_project(
+                input,
+                name.as_deref(),
+                description.as_deref(),
+                shorthand.as_deref(),
+                wrk_dir.as_deref(),
+            ),
         },
         Commands::Update => commands::cmd_update(),
         Commands::Takeme { session } => commands::cmd_takeme(session.as_deref()),

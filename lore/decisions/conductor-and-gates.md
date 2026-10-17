@@ -26,6 +26,9 @@ panel. Enforcement lives in code, not in prompts.
 | F8 | `run_cmd` pipes stdout/stderr but only reads them after the child exits. A child that writes more than the pipe buffer (~64 KB, e.g. `flutter test`) blocks forever and hits the timeout. It also kills only the direct child, not its process group. *Suspected, will be proven by a test.* | run_cmd |
 | F9 | Dashboard binds `0.0.0.0`, reachable from the LAN. | dashboard.rs:176 |
 
+**Progress** (updated as slices land):
+- Slice 0 (LOR-1): F4 fixed (`src/store.rs`: temp file + rename, exclusive `File::lock` on `ticket.json.lock` around every read-modify-write). F8 fixed and proven (`src/proc.rs`: pipes drained on threads, child leads its own process group, timeout kills the group). F9 fixed (`127.0.0.1`, and the `Access-Control-Allow-Origin: *` header removed so other sites can't read the dashboard's JSON). F7: test harness in `tests/common/`, CI file added locally.
+
 ## Decisions
 
 ### D1. Gates are data on the ticket

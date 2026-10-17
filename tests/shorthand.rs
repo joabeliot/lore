@@ -9,33 +9,17 @@
 // Hermetic: every test runs the built binary with its own temp HOME and
 // working directory — never the real ~/.lore.
 
-use std::path::{Path, PathBuf};
-use std::process::Command;
+mod common;
 
-struct Sandbox {
-    root: PathBuf,
+use common::{ticket_file, Sandbox};
+use std::path::Path;
+
+trait Cloned {
+    fn cloned_from_elsewhere(&self);
+    fn attach(&self) -> String;
 }
 
-impl Sandbox {
-    fn new() -> Self {
-        let root = std::env::temp_dir().join(format!("lore-test-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(root.join("home")).unwrap();
-        std::fs::create_dir_all(root.join("repo/lore/workspace")).unwrap();
-        Sandbox { root }
-    }
-
-    fn home(&self) -> PathBuf {
-        self.root.join("home")
-    }
-
-    fn repo(&self) -> PathBuf {
-        self.root.join("repo")
-    }
-
-    fn ticket_json(&self) -> PathBuf {
-        self.repo().join("lore/workspace/ticket.json")
-    }
-
+impl Cloned for Sandbox {
     /// A repo as it arrives from another machine: config.yml pointing at
     /// someone else's paths, ticket.json with a shorthand and two tickets.
     fn cloned_from_elsewhere(&self) {
@@ -49,51 +33,11 @@ impl Sandbox {
         std::fs::write(self.ticket_json(), ticket_file("FML", &["FML-1", "FML-2"], 3)).unwrap();
     }
 
-    fn lore(&self, args: &[&str]) -> std::process::Output {
-        let out = Command::new(env!("CARGO_BIN_EXE_lore"))
-            .args(args)
-            .env("HOME", self.home())
-            .current_dir(self.repo())
-            .output()
-            .unwrap();
-        assert!(
-            out.status.success(),
-            "lore {:?} failed:\n{}\n{}",
-            args,
-            String::from_utf8_lossy(&out.stdout),
-            String::from_utf8_lossy(&out.stderr)
-        );
-        out
-    }
-
     fn attach(&self) -> String {
         let out = self.lore(&["session", "attach", "--wrk-dir", self.repo().to_str().unwrap()]);
         let text = String::from_utf8_lossy(&out.stdout).to_string();
         text.split_whitespace().nth(2).unwrap().to_string() // "Attached session <uid> to …"
     }
-
-    fn ids(&self) -> Vec<String> {
-        let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(self.ticket_json()).unwrap()).unwrap();
-        v["tickets"].as_array().unwrap().iter().map(|t| t["id"].as_str().unwrap().to_string()).collect()
-    }
-}
-
-impl Drop for Sandbox {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.root);
-    }
-}
-
-fn ticket_file(shorthand: &str, ids: &[&str], counter: u32) -> String {
-    let tickets: Vec<String> = ids
-        .iter()
-        .map(|id| {
-            format!(
-                r#"{{"id":"{id}","name":"t","description":"","context":[],"plan":null,"status":"backlog","priority":"P2","tags":[],"source":"test","created":"2026-10-17","assigned_to":null,"started_at":null,"completed_at":null,"logs":[]}}"#
-            )
-        })
-        .collect();
-    format!(r#"{{"shorthand":"{shorthand}","tickets":[{}],"counter":{counter}}}"#, tickets.join(","))
 }
 
 fn read(path: &Path) -> String {
@@ -115,8 +59,14 @@ fn attach_points_config_at_this_checkout() {
     sb.cloned_from_elsewhere();
     sb.attach();
     let config = read(&sb.repo().join("lore/config.yml"));
-    assert!(!config.contains("someone-else"), "config.yml still points at the other machine:\n{config}");
-    assert!(config.contains(sb.ticket_json().to_str().unwrap()), "config.yml:\n{config}");
+    assert!(
+        !config.contains("someone-else"),
+        "config.yml still points at the other machine:\n{config}"
+    );
+    assert!(
+        config.contains(sb.ticket_json().to_str().unwrap()),
+        "config.yml:\n{config}"
+    );
 }
 
 #[test]

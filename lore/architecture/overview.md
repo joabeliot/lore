@@ -2,7 +2,9 @@
 
 Single Rust binary (`lore`, v0.1.0, edition 2021), installed to `~/.local/bin/lore`.
 Source: `src/main.rs` (clap wiring), `src/commands.rs` (all command logic),
-`src/models.rs` (structs + session/ticket file helpers), `src/dashboard.rs` +
+`src/models.rs` (structs + session/ticket file helpers), `src/store.rs` (atomic
+writes, locked ticket updates), `src/proc.rs` (child processes with drained pipes and
+process-group timeouts), `src/dashboard.rs` +
 `src/dashboard.html` (embedded `tiny_http` server). Deps: clap, serde (+json/yaml),
 uuid, chrono, regex, anyhow, ureq, tiny_http.
 
@@ -14,8 +16,8 @@ uuid, chrono, regex, anyhow, ureq, tiny_http.
 
 ## Data flow
 `resolve_session` (explicit prefix, else walk up from cwd to `lore/config.yml`)
-→ load session yml → load config → load `ticket.json` → mutate → write back whole file.
-Every command is read-modify-write; there is no locking (see decisions F4).
+→ load session yml → load config → `store::update_tickets` (exclusive lock on
+`ticket.json.lock`, read, mutate, temp file + rename). F4 is fixed.
 
 ## Dashboard
 `lore dashboard --port N` starts an HTTP server serving `dashboard.html` and JSON

@@ -1,8 +1,9 @@
 use crate::models::*;
+use crate::proc::run_cmd;
+use crate::store::{atomic_write, update_tickets};
 use chrono::Local;
 use std::io::Read;
 use std::path::Path;
-use std::time::Duration;
 
 // ─── Global data dir helpers ────────────────────────────────────────────────
 
@@ -54,21 +55,36 @@ pub fn resolve_session(session_arg: Option<&str>) -> anyhow::Result<String> {
     }
 }
 
-// ─── Save ticket file helper ───────────────────────────────────────────────
-
-fn save_ticket_file(config: &Config, ticket_file: &TicketFile) -> anyhow::Result<()> {
-    let json = serde_json::to_string_pretty(ticket_file)?;
-    std::fs::write(&config.ticket, &json)?;
-    Ok(())
-}
-
 // ─── Parse comma-separated list ────────────────────────────────────────────
 
 fn parse_csv(s: Option<&str>) -> Vec<String> {
     match s {
-        Some(v) if !v.is_empty() => v.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect(),
+        Some(v) if !v.is_empty() => v
+            .split(',')
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect(),
         _ => Vec::new(),
     }
+}
+
+// ─── Change one ticket under the ticket-file lock ──────────────────────────
+
+fn with_ticket<T>(
+    config: &Config,
+    shorthand: &str,
+    uid: &str,
+    ticket_id: &str,
+    f: impl FnOnce(&mut Ticket) -> anyhow::Result<T>,
+) -> anyhow::Result<T> {
+    update_tickets(&config.ticket, shorthand, |ticket_file| {
+        let ticket = ticket_file
+            .tickets
+            .iter_mut()
+            .find(|t| t.id == ticket_id)
+            .ok_or_else(|| anyhow::anyhow!("Ticket '{}' not found in session {}", ticket_id, uid))?;
+        f(ticket)
+    })
 }
 
 // ─── create project ─────────────────────────────────────────────────────────
@@ -92,7 +108,7 @@ pub fn cmd_create_project(
             .arg("-o")
             .arg(&zip_path)
             .arg("-d")
-            .arg(&lore_dir.workspace_path())
+            .arg(lore_dir.workspace_path())
             .status();
         match status {
             Ok(s) if s.success() => {}
@@ -116,7 +132,7 @@ pub fn cmd_create_project(
     };
 
     let config_yaml = serde_yaml::to_string(&config)?;
-    std::fs::write(lore_dir.config_path(), &config_yaml)?;
+    atomic_write(lore_dir.config_path(), config_yaml.as_bytes())?;
 
     let session = Session {
         uid: uid.clone(),
@@ -131,7 +147,7 @@ pub fn cmd_create_project(
 
     let session_yaml = serde_yaml::to_string(&session)?;
     let session_file = format!("{}/{}.yml", sessions_dir(), uid);
-    std::fs::write(&session_file, &session_yaml)?;
+    atomic_write(&session_file, session_yaml.as_bytes())?;
 
     // Create empty ticket.json
     let ticket_file = TicketFile {
@@ -139,8 +155,7 @@ pub fn cmd_create_project(
         tickets: Vec::new(),
         counter: 1,
     };
-    let ticket_json = serde_json::to_string_pretty(&ticket_file)?;
-    std::fs::write(lore_dir.ticket_path(), &ticket_json)?;
+    crate::store::save_ticket_file(&lore_dir.ticket_path(), &ticket_file)?;
 
     println!("Created project '{}' in {}", name, wrk_dir);
     println!("Session UUID: {}", uid);
@@ -185,13 +200,36 @@ pub fn cmd_takeme(input: Option<&str>) -> anyhow::Result<()> {
         }
         let mut sorted: Vec<_> = sessions.values().collect();
         sorted.sort_by(|a, b| a.shorthand.cmp(&b.shorthand));
-        let max_short = sorted.iter().map(|s| s.shorthand.len()).max().unwrap_or(0).max("shorthand".len());
-        let max_name  = sorted.iter().map(|s| s.project.len()).max().unwrap_or(0).max("project".len());
+        let max_short = sorted
+            .iter()
+            .map(|s| s.shorthand.len())
+            .max()
+            .unwrap_or(0)
+            .max("shorthand".len());
+        let max_name = sorted
+            .iter()
+            .map(|s| s.project.len())
+            .max()
+            .unwrap_or(0)
+            .max("project".len());
         println!("Sessions:\n");
-        println!("  {:<width_s$}  {:<width_n$}  prefix", "shorthand", "project", width_s = max_short, width_n = max_name);
+        println!(
+            "  {:<width_s$}  {:<width_n$}  prefix",
+            "shorthand",
+            "project",
+            width_s = max_short,
+            width_n = max_name
+        );
         println!("  {}  {}  --------", "-".repeat(max_short), "-".repeat(max_name));
         for s in sorted {
-            println!("  {:<width_s$}  {:<width_n$}  {}", s.shorthand, s.project, &s.uid[..8], width_s = max_short, width_n = max_name);
+            println!(
+                "  {:<width_s$}  {:<width_n$}  {}",
+                s.shorthand,
+                s.project,
+                &s.uid[..8],
+                width_s = max_short,
+                width_n = max_name
+            );
         }
         return Ok(());
     };
@@ -239,7 +277,7 @@ pub fn cmd_list_projects() -> anyhow::Result<()> {
 
     println!("Projects:");
     let mut sorted: Vec<_> = sessions.iter().collect();
-    sorted.sort_by(|a, b| a.1.created_at.cmp(&b.1.created_at));
+    sorted.sort_by_key(|a| a.1.created_at);
 
     for (uid, session) in &sorted {
         println!(
@@ -273,6 +311,7 @@ pub fn cmd_delete_project(input: &str) -> anyhow::Result<()> {
 
 // ─── ticket add ─────────────────────────────────────────────────────────────
 
+#[allow(clippy::too_many_arguments)] // one parameter per CLI flag
 pub fn cmd_ticket_add(
     session_arg: Option<&str>,
     name: &str,
@@ -290,21 +329,6 @@ pub fn cmd_ticket_add(
 
     let config_content = std::fs::read_to_string(&session.config_file)?;
     let config: Config = serde_yaml::from_str(&config_content)?;
-    let ticket_file_path = &config.ticket;
-
-    let mut ticket_file = load_ticket_file(ticket_file_path, &session.shorthand)?;
-    let shorthand = effective_shorthand(&session.shorthand, &ticket_file);
-    if shorthand.is_empty() {
-        anyhow::bail!(
-            "no ticket shorthand for this project — set one with `lore edit project {} --shorthand <CODE>`",
-            &uid[..8]
-        );
-    }
-    if ticket_file.shorthand.is_empty() {
-        ticket_file.shorthand = shorthand.clone();
-    }
-
-    let ticket_id = format!("{}-{}", shorthand, ticket_file.counter);
     let today = Local::now().date_naive().to_string();
 
     let status_val: TicketStatus = match status {
@@ -320,29 +344,43 @@ pub fn cmd_ticket_add(
     let tags_vec = parse_csv(tags);
     let context_vec = parse_csv(context);
 
-    let log_entry = make_log("created", Some(&ticket_id));
+    // Read, number and write under one lock, so parallel adds can't mint the
+    // same id or drop each other's ticket (F4).
+    let ticket_id = update_tickets(&config.ticket, &session.shorthand, |ticket_file| {
+        let shorthand = effective_shorthand(&session.shorthand, ticket_file);
+        if shorthand.is_empty() {
+            anyhow::bail!(
+                "no ticket shorthand for this project — set one with `lore edit project {} --shorthand <CODE>`",
+                &uid[..8]
+            );
+        }
+        if ticket_file.shorthand.is_empty() {
+            ticket_file.shorthand = shorthand.clone();
+        }
+        let ticket_id = format!("{}-{}", shorthand, ticket_file.counter);
+        let log_entry = make_log("created", Some(&ticket_id));
 
-    let ticket = Ticket {
-        id: ticket_id.clone(),
-        name: name.to_string(),
-        description: description.unwrap_or("").to_string(),
-        context: context_vec,
-        plan: None,
-        status: status_val,
-        priority: priority_val,
-        tags: tags_vec,
-        source: source.unwrap_or("Agent").to_string(),
-        created: today,
-        assigned_to: None,
-        started_at: None,
-        completed_at: None,
-        logs: vec![log_entry],
-    };
+        let ticket = Ticket {
+            id: ticket_id.clone(),
+            name: name.to_string(),
+            description: description.unwrap_or("").to_string(),
+            context: context_vec,
+            plan: None,
+            status: status_val,
+            priority: priority_val,
+            tags: tags_vec,
+            source: source.unwrap_or("Agent").to_string(),
+            created: today,
+            assigned_to: None,
+            started_at: None,
+            completed_at: None,
+            logs: vec![log_entry],
+        };
 
-    ticket_file.tickets.push(ticket);
-    ticket_file.counter += 1;
-
-    save_ticket_file(&config, &ticket_file)?;
+        ticket_file.tickets.push(ticket);
+        ticket_file.counter += 1;
+        Ok(ticket_id)
+    })?;
 
     println!("Created ticket {} in session {}", ticket_id, uid);
     Ok(())
@@ -366,18 +404,12 @@ pub fn cmd_ticket_list(
 
     // Filter
     if let Some(status_str) = status_filter {
-        let status_filter_val: TicketStatus =
-            status_str.parse().map_err(|e: String| anyhow::anyhow!(e))?;
-        ticket_file
-            .tickets
-            .retain(|t| t.status == status_filter_val);
+        let status_filter_val: TicketStatus = status_str.parse().map_err(|e: String| anyhow::anyhow!(e))?;
+        ticket_file.tickets.retain(|t| t.status == status_filter_val);
     }
     if let Some(priority_str) = priority_filter {
-        let priority_filter_val: Priority =
-            priority_str.parse().map_err(|e: String| anyhow::anyhow!(e))?;
-        ticket_file
-            .tickets
-            .retain(|t| t.priority == priority_filter_val);
+        let priority_filter_val: Priority = priority_str.parse().map_err(|e: String| anyhow::anyhow!(e))?;
+        ticket_file.tickets.retain(|t| t.priority == priority_filter_val);
     }
 
     if ticket_file.tickets.is_empty() {
@@ -387,10 +419,7 @@ pub fn cmd_ticket_list(
 
     println!("Tickets in session {} ({}):", uid, session.project);
     for t in &ticket_file.tickets {
-        let assigned = t
-            .assigned_to
-            .as_deref()
-            .unwrap_or("-");
+        let assigned = t.assigned_to.as_deref().unwrap_or("-");
         println!(
             "  {}  [{}] [{}] {}  (assigned: {})",
             t.id, t.status, t.priority, t.name, assigned
@@ -458,18 +487,11 @@ pub fn cmd_ticket_schedule(session_arg: Option<&str>, ticket_id: &str) -> anyhow
 
     let config_content = std::fs::read_to_string(&session.config_file)?;
     let config: Config = serde_yaml::from_str(&config_content)?;
-    let mut ticket_file = load_ticket_file(&config.ticket, &session.shorthand)?;
-
-    let ticket = ticket_file
-        .tickets
-        .iter_mut()
-        .find(|t| t.id == ticket_id)
-        .ok_or_else(|| anyhow::anyhow!("Ticket '{}' not found in session {}", ticket_id, uid))?;
-
-    ticket.status = TicketStatus::Todo;
-    ticket.logs.push(make_log("scheduled", None));
-
-    save_ticket_file(&config, &ticket_file)?;
+    with_ticket(&config, &session.shorthand, &uid, ticket_id, |ticket| {
+        ticket.status = TicketStatus::Todo;
+        ticket.logs.push(make_log("scheduled", None));
+        Ok(())
+    })?;
 
     println!("Scheduled ticket {} (status -> todo)", ticket_id);
     Ok(())
@@ -477,11 +499,7 @@ pub fn cmd_ticket_schedule(session_arg: Option<&str>, ticket_id: &str) -> anyhow
 
 // ─── ticket start ───────────────────────────────────────────────────────────
 
-pub fn cmd_ticket_start(
-    session_arg: Option<&str>,
-    ticket_id: &str,
-    agent: &str,
-) -> anyhow::Result<()> {
+pub fn cmd_ticket_start(session_arg: Option<&str>, ticket_id: &str, agent: &str) -> anyhow::Result<()> {
     ensure_global_dirs()?;
     let uid = resolve_session(session_arg)?;
     let sessions = load_all_sessions()?;
@@ -489,22 +507,15 @@ pub fn cmd_ticket_start(
 
     let config_content = std::fs::read_to_string(&session.config_file)?;
     let config: Config = serde_yaml::from_str(&config_content)?;
-    let mut ticket_file = load_ticket_file(&config.ticket, &session.shorthand)?;
-
     let today = Local::now().date_naive().to_string();
 
-    let ticket = ticket_file
-        .tickets
-        .iter_mut()
-        .find(|t| t.id == ticket_id)
-        .ok_or_else(|| anyhow::anyhow!("Ticket '{}' not found in session {}", ticket_id, uid))?;
-
-    ticket.status = TicketStatus::Inprogress;
-    ticket.assigned_to = Some(agent.to_string());
-    ticket.started_at = Some(today.clone());
-    ticket.logs.push(make_log("started", Some(agent)));
-
-    save_ticket_file(&config, &ticket_file)?;
+    with_ticket(&config, &session.shorthand, &uid, ticket_id, |ticket| {
+        ticket.status = TicketStatus::Inprogress;
+        ticket.assigned_to = Some(agent.to_string());
+        ticket.started_at = Some(today.clone());
+        ticket.logs.push(make_log("started", Some(agent)));
+        Ok(())
+    })?;
 
     println!(
         "Started ticket {} (assigned to {}, status -> inprogress)",
@@ -523,21 +534,14 @@ pub fn cmd_ticket_done(session_arg: Option<&str>, ticket_id: &str) -> anyhow::Re
 
     let config_content = std::fs::read_to_string(&session.config_file)?;
     let config: Config = serde_yaml::from_str(&config_content)?;
-    let mut ticket_file = load_ticket_file(&config.ticket, &session.shorthand)?;
-
     let today = Local::now().date_naive().to_string();
 
-    let ticket = ticket_file
-        .tickets
-        .iter_mut()
-        .find(|t| t.id == ticket_id)
-        .ok_or_else(|| anyhow::anyhow!("Ticket '{}' not found in session {}", ticket_id, uid))?;
-
-    ticket.status = TicketStatus::Done;
-    ticket.completed_at = Some(today);
-    ticket.logs.push(make_log("completed", None));
-
-    save_ticket_file(&config, &ticket_file)?;
+    with_ticket(&config, &session.shorthand, &uid, ticket_id, |ticket| {
+        ticket.status = TicketStatus::Done;
+        ticket.completed_at = Some(today);
+        ticket.logs.push(make_log("completed", None));
+        Ok(())
+    })?;
 
     println!("Completed ticket {}", ticket_id);
     Ok(())
@@ -545,6 +549,7 @@ pub fn cmd_ticket_done(session_arg: Option<&str>, ticket_id: &str) -> anyhow::Re
 
 // ─── ticket edit ────────────────────────────────────────────────────────────
 
+#[allow(clippy::too_many_arguments)] // one parameter per CLI flag
 pub fn cmd_ticket_edit(
     session_arg: Option<&str>,
     ticket_id: &str,
@@ -562,41 +567,38 @@ pub fn cmd_ticket_edit(
 
     let config_content = std::fs::read_to_string(&session.config_file)?;
     let config: Config = serde_yaml::from_str(&config_content)?;
-    let mut ticket_file = load_ticket_file(&config.ticket, &session.shorthand)?;
-
-    let ticket = ticket_file
-        .tickets
-        .iter_mut()
-        .find(|t| t.id == ticket_id)
-        .ok_or_else(|| anyhow::anyhow!("Ticket '{}' not found in session {}", ticket_id, uid))?;
-
-    if let Some(n) = name {
-        ticket.name = n.to_string();
-    }
-    if let Some(d) = description {
-        ticket.description = d.to_string();
-    }
-    if let Some(p) = priority {
-        ticket.priority = p.parse().map_err(|e: String| anyhow::anyhow!(e))?;
-    }
-    if let Some(t) = tags {
-        ticket.tags = t.split(',').map(|s| s.trim().to_string()).collect();
-    }
-    if let Some(s) = status {
-        ticket.status = s.parse().map_err(|e: String| anyhow::anyhow!(e))?;
-    }
-    if let Some(c) = context {
-        let new_context: Vec<String> = c.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
-        // Log each context file that is new
-        for ctx in &new_context {
-            if !ticket.context.contains(ctx) {
-                ticket.logs.push(make_log("context_added", Some(ctx)));
-            }
+    with_ticket(&config, &session.shorthand, &uid, ticket_id, |ticket| {
+        if let Some(n) = name {
+            ticket.name = n.to_string();
         }
-        ticket.context = new_context;
-    }
-
-    save_ticket_file(&config, &ticket_file)?;
+        if let Some(d) = description {
+            ticket.description = d.to_string();
+        }
+        if let Some(p) = priority {
+            ticket.priority = p.parse().map_err(|e: String| anyhow::anyhow!(e))?;
+        }
+        if let Some(t) = tags {
+            ticket.tags = t.split(',').map(|s| s.trim().to_string()).collect();
+        }
+        if let Some(s) = status {
+            ticket.status = s.parse().map_err(|e: String| anyhow::anyhow!(e))?;
+        }
+        if let Some(c) = context {
+            let new_context: Vec<String> = c
+                .split(',')
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect();
+            // Log each context file that is new
+            for ctx in &new_context {
+                if !ticket.context.contains(ctx) {
+                    ticket.logs.push(make_log("context_added", Some(ctx)));
+                }
+            }
+            ticket.context = new_context;
+        }
+        Ok(())
+    })?;
 
     println!("Updated ticket {}", ticket_id);
     Ok(())
@@ -630,10 +632,26 @@ pub fn cmd_session_status(input: &str) -> anyhow::Result<()> {
     let ticket_file = load_ticket_file(&config.ticket, &session.shorthand)?;
 
     let total = ticket_file.tickets.len();
-    let backlog = ticket_file.tickets.iter().filter(|t| t.status == TicketStatus::Backlog).count();
-    let todo = ticket_file.tickets.iter().filter(|t| t.status == TicketStatus::Todo).count();
-    let inprogress = ticket_file.tickets.iter().filter(|t| t.status == TicketStatus::Inprogress).count();
-    let done = ticket_file.tickets.iter().filter(|t| t.status == TicketStatus::Done).count();
+    let backlog = ticket_file
+        .tickets
+        .iter()
+        .filter(|t| t.status == TicketStatus::Backlog)
+        .count();
+    let todo = ticket_file
+        .tickets
+        .iter()
+        .filter(|t| t.status == TicketStatus::Todo)
+        .count();
+    let inprogress = ticket_file
+        .tickets
+        .iter()
+        .filter(|t| t.status == TicketStatus::Inprogress)
+        .count();
+    let done = ticket_file
+        .tickets
+        .iter()
+        .filter(|t| t.status == TicketStatus::Done)
+        .count();
 
     println!("Session: {} ({})", uid, session.project);
     println!("  Description: {}", session.description);
@@ -880,7 +898,7 @@ pub fn cmd_session_attach(wrk_dir: &str) -> anyhow::Result<()> {
     let session_yaml = serde_yaml::to_string(&session)?;
     let session_file = format!("{}/{}.yml", sessions_dir(), uid);
     std::fs::create_dir_all(sessions_dir())?;
-    std::fs::write(&session_file, &session_yaml)?;
+    atomic_write(&session_file, session_yaml.as_bytes())?;
 
     // Update config.yml's session field, and its paths to this checkout
     let mut updated_config = config;
@@ -889,9 +907,12 @@ pub fn cmd_session_attach(wrk_dir: &str) -> anyhow::Result<()> {
     updated_config.lore_dir = lore_dir_path.clone();
     updated_config.ticket = ticket_path;
     let config_yaml = serde_yaml::to_string(&updated_config)?;
-    std::fs::write(&config_path, &config_yaml)?;
+    atomic_write(&config_path, config_yaml.as_bytes())?;
 
-    println!("Attached session {} to project '{}' in {}", uid, updated_config.project, wrk);
+    println!(
+        "Attached session {} to project '{}' in {}",
+        uid, updated_config.project, wrk
+    );
     Ok(())
 }
 
@@ -905,34 +926,32 @@ pub fn cmd_session_log(input: &str, message: &str) -> anyhow::Result<()> {
 
     let config_content = std::fs::read_to_string(&session.config_file)?;
     let config: Config = serde_yaml::from_str(&config_content)?;
-    let ticket_file_path = &config.ticket;
+    let logged = update_tickets(&config.ticket, &session.shorthand, |ticket_file| {
+        if ticket_file.tickets.is_empty() {
+            return Ok(None);
+        }
 
-    let mut ticket_file = load_ticket_file(ticket_file_path, &session.shorthand)?;
+        // Find active ticket: first "inprogress", else last one
+        let target_idx = ticket_file
+            .tickets
+            .iter()
+            .position(|t| t.status == TicketStatus::Inprogress)
+            .unwrap_or(ticket_file.tickets.len() - 1);
 
-    if ticket_file.tickets.is_empty() {
-        eprintln!("Warning: No tickets found in session {}. Log not recorded.", uid);
-        return Ok(());
+        let log_entry = TicketLog {
+            at: chrono::Utc::now().to_rfc3339(),
+            event: "log".to_string(),
+            detail: Some(message.to_string()),
+        };
+
+        ticket_file.tickets[target_idx].logs.push(log_entry);
+        Ok(Some(ticket_file.tickets[target_idx].id.clone()))
+    })?;
+
+    match logged {
+        Some(id) => println!("Logged to ticket {} in session {}", id, uid),
+        None => eprintln!("Warning: No tickets found in session {}. Log not recorded.", uid),
     }
-
-    // Find active ticket: first "inprogress", else last one
-    let target_idx = ticket_file
-        .tickets
-        .iter()
-        .position(|t| t.status == TicketStatus::Inprogress)
-        .unwrap_or(ticket_file.tickets.len() - 1);
-
-    let log_entry = TicketLog {
-        at: chrono::Utc::now().to_rfc3339(),
-        event: "log".to_string(),
-        detail: Some(message.to_string()),
-    };
-
-    ticket_file.tickets[target_idx].logs.push(log_entry);
-
-    save_ticket_file(&config, &ticket_file)?;
-
-    let target_ticket = &ticket_file.tickets[target_idx];
-    println!("Logged to ticket {} in session {}", target_ticket.id, uid);
     Ok(())
 }
 
@@ -955,16 +974,7 @@ pub fn cmd_edit_project(
     // Read config.yml
     let config_content = std::fs::read_to_string(&session.config_file)?;
     let mut config: Config = serde_yaml::from_str(&config_content)?;
-
-    // Load ticket file for shorthand rename
-    let mut ticket_file = load_ticket_file(&config.ticket, &session.shorthand)?;
-
-    // Track old shorthand for renaming — what the ids actually use, which is
-    // the ticket file's, not a possibly-empty session copy.
-    let old_shorthand = match effective_shorthand(&session.shorthand, &ticket_file) {
-        s if s.is_empty() => shorthand_from_ids(&ticket_file),
-        s => s,
-    };
+    let ticket_path_before = config.ticket.clone();
 
     // Update session YAML fields
     if let Some(n) = name {
@@ -995,7 +1005,6 @@ pub fn cmd_edit_project(
     }
     if let Some(s) = shorthand {
         sess.shorthand = s.to_string();
-        ticket_file.shorthand = s.to_string();
     }
     if let Some(w) = wrk_dir {
         let wrk = w.trim_end_matches('/');
@@ -1010,34 +1019,44 @@ pub fn cmd_edit_project(
         sess.config_file = new_config_path;
     }
 
-    // If shorthand changed, rename all ticket IDs and the counter
+    // If shorthand changed, rename all ticket IDs — under the ticket lock, at
+    // the ticket file's current path (before a --wrk-dir move rewrites it).
     if let Some(new_shorthand) = shorthand {
-        let old_prefix = &old_shorthand;
-        let new_prefix = new_shorthand;
+        update_tickets(&ticket_path_before, &session.shorthand, |ticket_file| {
+            // What the ids actually use: the ticket file's shorthand, not a
+            // possibly-empty session copy.
+            let old_shorthand = match effective_shorthand(&session.shorthand, ticket_file) {
+                s if s.is_empty() => shorthand_from_ids(ticket_file),
+                s => s,
+            };
+            ticket_file.shorthand = new_shorthand.to_string();
+            let old_prefix = &old_shorthand;
+            let new_prefix = new_shorthand;
 
-        for ticket in &mut ticket_file.tickets {
-            // Only an id that is exactly `<old>-<number>` is renamed. A bare
-            // `starts_with(old)` matched every id when `old` was empty and
-            // prepended the new prefix to all of them (`FML-1` → `FMLFML-1`).
-            // An id minted with an empty shorthand (`-24`) is renamed too.
-            let Some((prefix, num)) = ticket.id.rsplit_once('-') else { continue };
-            let numeric = !num.is_empty() && num.chars().all(|c| c.is_ascii_digit());
-            if numeric && (prefix == old_prefix.as_str() || prefix.is_empty()) {
-                ticket.id = format!("{}-{}", new_prefix, num);
+            for ticket in &mut ticket_file.tickets {
+                // Only an id that is exactly `<old>-<number>` is renamed. A bare
+                // `starts_with(old)` matched every id when `old` was empty and
+                // prepended the new prefix to all of them (`FML-1` → `FMLFML-1`).
+                // An id minted with an empty shorthand (`-24`) is renamed too.
+                let Some((prefix, num)) = ticket.id.rsplit_once('-') else {
+                    continue;
+                };
+                let numeric = !num.is_empty() && num.chars().all(|c| c.is_ascii_digit());
+                if numeric && (prefix == old_prefix.as_str() || prefix.is_empty()) {
+                    ticket.id = format!("{}-{}", new_prefix, num);
+                }
             }
-        }
+            Ok(())
+        })?;
     }
 
     // Write updated session YAML
     let updated_session_yaml = serde_yaml::to_string(&sess)?;
-    std::fs::write(&session_path, &updated_session_yaml)?;
+    atomic_write(&session_path, updated_session_yaml.as_bytes())?;
 
     // Write updated config.yml
     let updated_config_yaml = serde_yaml::to_string(&config)?;
-    std::fs::write(&sess.config_file, &updated_config_yaml)?;
-
-    // Write updated ticket file (needed for shorthand and ID changes)
-    save_ticket_file(&config, &ticket_file)?;
+    atomic_write(&sess.config_file, updated_config_yaml.as_bytes())?;
 
     println!("Updated project '{}':", sess.project);
     for c in &changes {
@@ -1076,8 +1095,7 @@ pub fn cmd_update() -> anyhow::Result<()> {
                 .map_err(|e| anyhow::anyhow!("Failed to read downloaded data: {}", e))?;
 
             // Replace current binary
-            std::fs::write(&current_exe, &body)
-                .map_err(|e| anyhow::anyhow!("Failed to write new binary: {}", e))?;
+            std::fs::write(&current_exe, &body).map_err(|e| anyhow::anyhow!("Failed to write new binary: {}", e))?;
 
             // Make executable
             #[cfg(unix)]
@@ -1094,51 +1112,6 @@ pub fn cmd_update() -> anyhow::Result<()> {
         Err(_) => {
             println!("Update not configured yet. Set LORE_UPDATE_URL env var or update source.");
             Ok(())
-        }
-    }
-}
-
-fn run_cmd(cwd: &str, program: &str, args: &[&str], timeout_secs: Option<u64>) -> Result<String, String> {
-    let mut cmd = std::process::Command::new(program);
-    cmd.args(args);
-    cmd.current_dir(cwd);
-
-    // Spawn with timeout
-    let mut child = cmd
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-        .map_err(|e| format!("Failed to spawn {}: {}", program, e))?;
-
-    let start = std::time::Instant::now();
-    let max_wait = Duration::from_secs(timeout_secs.unwrap_or(120));
-
-    // Poll for completion (non-blocking wait)
-    loop {
-        match child.try_wait() {
-            Ok(Some(status)) => {
-                let output = child.wait_with_output().map_err(|e| format!("Failed to read output: {}", e))?;
-                let combined = String::from_utf8_lossy(&output.stdout).to_string()
-                    + &String::from_utf8_lossy(&output.stderr).to_string();
-                if status.success() {
-                    return Ok(combined);
-                } else {
-                    return Err(combined);
-                }
-            }
-            Ok(None) => {
-                // Still running
-                if start.elapsed() > max_wait {
-                    // Kill and report timeout
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    return Err(format!("Command timed out after {}s: {} {:?}", max_wait.as_secs(), program, args));
-                }
-                std::thread::sleep(Duration::from_millis(100));
-            }
-            Err(e) => {
-                return Err(format!("Error waiting for {}: {}", program, e));
-            }
         }
     }
 }

@@ -94,7 +94,10 @@ impl std::str::FromStr for TicketStatus {
             "todo" => Ok(TicketStatus::Todo),
             "inprogress" | "in_progress" | "in-progress" => Ok(TicketStatus::Inprogress),
             "done" => Ok(TicketStatus::Done),
-            _ => Err(format!("Invalid status: {}. Expected: backlog, todo, inprogress, done", s)),
+            _ => Err(format!(
+                "Invalid status: {}. Expected: backlog, todo, inprogress, done",
+                s
+            )),
         }
     }
 }
@@ -151,9 +154,7 @@ pub struct LoreDir {
 
 impl LoreDir {
     pub fn new(base: &str) -> Self {
-        Self {
-            path: base.to_string(),
-        }
+        Self { path: base.to_string() }
     }
 
     pub fn config_path(&self) -> String {
@@ -194,7 +195,7 @@ pub fn load_all_sessions() -> anyhow::Result<SessionMap> {
     for entry in dir {
         let entry = entry?;
         let path = entry.path();
-        if path.extension().map_or(false, |e| e == "yml") {
+        if path.extension().is_some_and(|e| e == "yml") {
             let content = std::fs::read_to_string(&path)?;
             if let Ok(session) = serde_yaml::from_str::<Session>(&content) {
                 map.insert(session.uid.clone(), session);
@@ -238,9 +239,9 @@ pub fn find_config_from_cwd() -> Option<String> {
         if config_path.exists() {
             return Some(config_path.to_string_lossy().to_string());
         }
-        match dir.parent() {
-            Some(p) => dir = p,
-            None => return None,
+        {
+            let p = dir.parent()?;
+            dir = p
         }
     }
 }

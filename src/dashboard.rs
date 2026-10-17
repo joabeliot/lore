@@ -1,7 +1,6 @@
 use crate::models::*;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::time::{SystemTime, UNIX_EPOCH};
 use tiny_http::{Header, Response, Server};
 
 // ─── Response types ──────────────────────────────────────────────────────────
@@ -158,11 +157,6 @@ struct StatsResponse {
 }
 
 #[derive(Serialize)]
-struct ApiError {
-    error: String,
-}
-
-#[derive(Serialize)]
 struct ApiSessionsResponse(Vec<SessionSummary>);
 
 #[derive(Serialize)]
@@ -172,10 +166,15 @@ const HTML: &str = include_str!("dashboard.html");
 
 // ─── Main entry point ───────────────────────────────────────────────────────
 
+/// Loopback only (F9): the dashboard shows every project's tickets and will
+/// grow controls (STOP, approve), so nothing else on the network may reach it.
+pub fn bind_addr(port: u16) -> String {
+    format!("127.0.0.1:{}", port)
+}
+
 pub fn cmd_dashboard(port: u16) -> anyhow::Result<()> {
-    let addr = format!("0.0.0.0:{}", port);
-    let server = Server::http(&addr)
-        .map_err(|e| anyhow::anyhow!("Failed to start HTTP server on {}: {}", addr, e))?;
+    let addr = bind_addr(port);
+    let server = Server::http(&addr).map_err(|e| anyhow::anyhow!("Failed to start HTTP server on {}: {}", addr, e))?;
 
     println!("🔥 lore dashboard running at http://localhost:{}", port);
 
@@ -202,7 +201,6 @@ pub fn cmd_dashboard(port: u16) -> anyhow::Result<()> {
             ApiResponse::Html(_) => "text/html; charset=utf-8",
             ApiResponse::Json(_) => "application/json",
             ApiResponse::NotFound | ApiResponse::ServerError(_) => "application/json",
-            ApiResponse::Redirect(_) => "text/plain",
         };
 
         let (status_code, body_bytes) = match &response {
@@ -215,25 +213,13 @@ pub fn cmd_dashboard(port: u16) -> anyhow::Result<()> {
                     .as_bytes()
                     .to_vec(),
             ),
-            ApiResponse::Redirect(loc) => {
-                let body = format!("{{\"redirect\":\"{}\"}}", loc);
-                (301, body.as_bytes().to_vec())
-            }
         };
 
         let ct_header = Header::from_bytes("Content-Type", content_type).unwrap();
-        let cors_header = Header::from_bytes("Access-Control-Allow-Origin", "*").unwrap();
 
-        let mut resp = Response::from_string(String::from_utf8_lossy(&body_bytes).to_string())
+        let resp = Response::from_string(String::from_utf8_lossy(&body_bytes).to_string())
             .with_status_code(status_code)
-            .with_header(ct_header)
-            .with_header(cors_header);
-
-        if let ApiResponse::Redirect(loc) = &response {
-            if let Ok(h) = Header::from_bytes("Location", loc.as_str()) {
-                resp = resp.with_header(h);
-            }
-        }
+            .with_header(ct_header);
 
         let _ = request.respond(resp);
     }
@@ -248,7 +234,6 @@ enum ApiResponse {
     Json(String),
     NotFound,
     ServerError(String),
-    Redirect(String),
 }
 
 fn handle_request(url: &str, _method: &str) -> ApiResponse {
@@ -272,24 +257,16 @@ fn handle_request(url: &str, _method: &str) -> ApiResponse {
                 })
             }) {
                 Some(u) => u,
-                None => {
-                    return ApiResponse::Json(
-                        r#"{"error":"Missing session parameter"}"#.to_string(),
-                    )
-                }
+                None => return ApiResponse::Json(r#"{"error":"Missing session parameter"}"#.to_string()),
             };
             json_or_error(build_tickets_response(&uid))
         }
         _ if url.starts_with("/api/projects/") && url.ends_with("/sessions") => {
-            let shorthand = url
-                .trim_start_matches("/api/projects/")
-                .trim_end_matches("/sessions");
+            let shorthand = url.trim_start_matches("/api/projects/").trim_end_matches("/sessions");
             json_or_error(build_project_sessions_response(shorthand))
         }
         _ if url.starts_with("/api/projects/") && url.ends_with("/tickets") => {
-            let shorthand = url
-                .trim_start_matches("/api/projects/")
-                .trim_end_matches("/tickets");
+            let shorthand = url.trim_start_matches("/api/projects/").trim_end_matches("/tickets");
             json_or_error(build_project_tickets_response(shorthand))
         }
         _ if url.starts_with("/api/projects/") => {
@@ -316,7 +293,7 @@ fn load_all_projects() -> anyhow::Result<Vec<(String, Config)>> {
     let mut seen = std::collections::HashSet::new();
     let mut projects = Vec::new();
 
-    for (_uid, session) in &sessions {
+    for session in sessions.values() {
         if !seen.insert(&session.config_file) {
             continue;
         }
@@ -351,18 +328,6 @@ fn get_ticket_counts(ticket_file: &TicketFile) -> (usize, usize, usize, usize, u
     (total, backlog, todo, inprogress, done)
 }
 
-fn now_iso() -> String {
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs();
-    // Rough ISO-ish date
-    let days = now / 86400;
-    let year = 1970 + (days as f64 / 365.25) as u64;
-    // Just return rfc3339 from chrono
-    chrono::Utc::now().to_rfc3339()
-}
-
 fn days_ago(iso: &Option<String>) -> Option<u64> {
     let date_str = iso.as_ref()?;
     // Parse ISO date: try rfc3339 first, then simple date
@@ -385,7 +350,7 @@ fn build_overview_response() -> anyhow::Result<String> {
     let sessions = load_all_sessions()?;
     let mut projects_data: HashMap<String, ProjectHealthData> = HashMap::new();
 
-    for (_uid, session) in &sessions {
+    for session in sessions.values() {
         let entry = projects_data
             .entry(session.project.clone())
             .or_insert_with(|| ProjectHealthData {
@@ -423,7 +388,7 @@ fn build_overview_response() -> anyhow::Result<String> {
 
     let week_ago = chrono::Utc::now() - chrono::Duration::days(7);
 
-    for (_name, data) in &projects_data {
+    for data in projects_data.values() {
         let config_content = match std::fs::read_to_string(&data.config_file) {
             Ok(c) => c,
             Err(_) => continue,
@@ -491,7 +456,7 @@ fn build_overview_response() -> anyhow::Result<String> {
     }
 
     // Count active sessions from session files
-    for (_uid, session) in &sessions {
+    for _session in sessions.values() {
         // Session files with working_dir that exist are "active" if recently created
         active_sessions_count += 1;
     }
@@ -538,7 +503,7 @@ fn build_projects_response() -> anyhow::Result<String> {
     // Deduplicate by config path
     let mut seen = std::collections::HashSet::new();
 
-    for (_uid, session) in &sessions {
+    for session in sessions.values() {
         if !seen.insert(&session.config_file) {
             continue;
         }
@@ -811,7 +776,7 @@ fn build_activity_response(limit: usize) -> anyhow::Result<String> {
     let mut events: Vec<ActivityEvent> = Vec::new();
 
     // Collect events from sessions
-    for (_uid, session) in &sessions {
+    for session in sessions.values() {
         // Session creation event
         let created_at_str = session.created_at.format("%Y-%m-%d").to_string();
         events.push(ActivityEvent {
@@ -873,10 +838,7 @@ fn build_activity_response(limit: usize) -> anyhow::Result<String> {
                     project: session.project.clone(),
                     shorthand: session.shorthand.clone(),
                     ticket_id: Some(ticket.id.clone()),
-                    message: log
-                        .detail
-                        .clone()
-                        .unwrap_or_else(|| format!("Event: {}", log.event)),
+                    message: log.detail.clone().unwrap_or_else(|| format!("Event: {}", log.event)),
                     agent: None,
                 });
             }
@@ -902,7 +864,7 @@ fn build_stats_response() -> anyhow::Result<String> {
     // Count created this week too
     let mut created_this_week = 0usize;
     let sessions = load_all_sessions()?;
-    for (_uid, session) in &sessions {
+    for session in sessions.values() {
         let config_content = match std::fs::read_to_string(&session.config_file) {
             Ok(c) => c,
             Err(_) => continue,
@@ -957,10 +919,7 @@ fn build_stats_response() -> anyhow::Result<String> {
 // ─── Build /api/project_names ────────────────────────────────────────────────
 
 fn build_project_names_response() -> anyhow::Result<String> {
-    let mut names: Vec<String> = load_all_projects()?
-        .into_iter()
-        .map(|(name, _)| name)
-        .collect();
+    let mut names: Vec<String> = load_all_projects()?.into_iter().map(|(name, _)| name).collect();
     names.sort();
     let resp = ApiNamesResponse(names);
     Ok(serde_json::to_string_pretty(&resp)?)

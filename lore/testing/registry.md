@@ -3,9 +3,21 @@
 ## Covered
 | Area | Test file | Type | Notes |
 |---|---|---|---|
+| Atomic + locked writes (F4) | `src/store.rs` | unit | temp-file + rename leaves no temp files; failed update writes nothing; 16 threads lose no increments |
+| Parallel CLI writes (F4) | `tests/concurrency.rs` | integration | 20 parallel `ticket add` processes → 20 tickets, unique ids, counter 21 (old binary: 17/20); a reader never sees a torn file |
+| Process runner (F8) | `src/proc.rs` | unit | 5 MB of output completes; timeout kills grandchildren; a background straggler doesn't hang a finished command; exit codes; missing program |
+| Shorthands after attach | `tests/shorthand.rs` | integration | attach reads shorthand from ticket.json, points config at this checkout; ids minted/renamed correctly |
+
+## Harness
+`tests/common/mod.rs`: `Sandbox` = temp `HOME` + temp repo, runs the built binary
+(`CARGO_BIN_EXE_lore`). Helpers: `create_project`, `lore`/`lore_fails`/`run`,
+`tickets`/`ids`/`status`, `git_init`. Never touches the real `~/.lore`.
+CI: `.github/workflows/ci.yml` runs fmt, clippy `-D warnings`, test on Linux + macOS
+(local only until JB pushes).
 
 ## Not Covered
-- Everything. No `#[test]` and no `tests/` dir exist yet (verified 2026-10-08).
+- Dashboard bind is a one-line function (`bind_addr`), not tested against a LAN address.
+- Killing a writer mid-write (the ADR's crash test); covered indirectly by temp + rename.
 
 ## Planned
 Four layers, defined in `decisions/conductor-and-gates.md` (Test plan): unit,
