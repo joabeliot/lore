@@ -1,7 +1,7 @@
 # State
 
 **Focus:** 0.2.0 is built and on `main`: actor identity, the detailed session log (one file per session), Claude Code hooks, `lore takeover`, `lore status`, the Keel/FML hub, `lore sync`, the installer's six hooks. It has not yet run under a live Claude Code session.
-**Phase:** 0.2.0 (ADR 0001 work from October + the takeover work; 204 tests green, fmt + clippy clean; no GitHub release)
+**Phase:** 0.2.0 (ADR 0001 work from October + the takeover work; 191 tests green, fmt + clippy clean; no GitHub release)
 **Open:**
 - LOR-28 (P0): run the hooks in a real session and compare payloads. Everything in `tests/hooks.rs` is simulated from the documented shapes.
 - LOR-30 (P1): how the log leaves the machine by default. Today it is `lore sync --push` (by hand or by the agent), or `LORE_AUTOSYNC=push`, which is off.
