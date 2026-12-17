@@ -12,7 +12,7 @@ tests:
   - tests/hooks.rs
   - tests/sync.rs
   - tests/hub.rs
-verified_at: 5372a5f
+verified_at: 2cfdd23
 ---
 # Feature: session log, hooks, takeover (0.2.0)
 
