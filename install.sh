@@ -6,15 +6,19 @@
 #   ./install.sh                    # Install CLI + Claude Code hooks (if Claude detected)
 #   ./install.sh --skill-dir <path> # Install a skill
 #   ./install.sh --claude           # (Re-)install Claude Code hooks and skill
-#   ./install.sh --verify           # Verify the Claude Code hook is correctly installed
+#   ./install.sh --verify           # Verify the Claude Code hooks are correctly installed
 #
 # Flags:
-#   --skill-dir <path>  Install a specific skill (e.g., ~/.hermes/skills/lore)
-#   --skill <name>      Skill to install: lore (default), larn, limn, all
-#   --hooks <path>      Install git hooks into a project
-#   --claude            Wire lore into Claude Code (settings.json SessionStart hook + skill)
-#   --verify            Check that the Claude Code hook is present and correct (no writes)
-#   --help              Show this help
+#   --skill-dir <path>    Install a specific skill (e.g., ~/.hermes/skills/lore)
+#   --skill <name>        Skill to install: lore (default), larn, limn, all
+#   --hooks <path>        Install git hooks into a project
+#   --merge-union <path>  Add `merge=union` for lore's log files to a project's .gitattributes
+#   --claude              Wire lore into Claude Code: the session-log hooks (SessionStart,
+#                         UserPromptSubmit, PostToolUse, PostToolUseFailure, Stop, SessionEnd)
+#                         and the skill. Idempotent; other hooks are kept; settings.json is
+#                         backed up before any change; an older lore SessionStart hook is swapped.
+#   --verify              Check that the Claude Code hooks are present and correct (no writes)
+#   --help                Show this help
 #
 # Examples:
 #   curl -fsSL https://raw.githubusercontent.com/joabeliot/lore/main/install.sh | bash
@@ -28,12 +32,13 @@ BIN_DIR="${HOME}/.local/bin"
 SKILL_DIR=""
 SKILL_NAME="lore"
 PROJECT_DIR=""
+UNION_DIR=""
 INSTALL_CLAUDE=false
 VERIFY_CLAUDE=false
 DID_SOMETHING=false
 
 usage() {
-  sed -n '3,20p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '3,26p' "$0" | sed 's/^# \{0,1\}//'
   exit 0
 }
 
@@ -182,9 +187,17 @@ verify_claude() {
   fi
 
   python3 - <<'PYEOF'
-import json, os, sys
+import json, os, shutil, subprocess, sys
 
 settings_path = os.path.expanduser("~/.claude/settings.json")
+EVENTS = [
+    ("SessionStart", "session-start"),
+    ("UserPromptSubmit", "user-prompt"),
+    ("PostToolUse", "post-tool"),
+    ("PostToolUseFailure", "post-tool-failure"),
+    ("Stop", "stop"),
+    ("SessionEnd", "session-end"),
+]
 
 try:
     with open(settings_path) as f:
@@ -193,40 +206,57 @@ except Exception as e:
     print(f"[lore] ✗ Could not parse settings.json: {e}")
     sys.exit(1)
 
-session_start = settings.get("hooks", {}).get("SessionStart", [])
+hooks = settings.get("hooks", {}) if isinstance(settings, dict) else {}
+ok = True
 
-lore_entry = next(
-    (e for e in session_start
-     if any("lore context" in h.get("command", "") or "lore/GUARDRAILS.md" in h.get("command", "")
-            for h in e.get("hooks", []))),
-    None,
-)
+def commands(event):
+    out = []
+    for entry in hooks.get(event, []) or []:
+        for h in (entry.get("hooks") or []) if isinstance(entry, dict) else []:
+            out.append(h.get("command", "") if isinstance(h, dict) else "")
+    return out
 
-if not lore_entry:
-    print("[lore] ✗ SessionStart hook NOT found in ~/.claude/settings.json")
-    print("[lore]   Fix: run  ./install.sh --claude")
-    sys.exit(1)
+for event, name in EVENTS:
+    cmds = commands(event)
+    if any(f"lore hook {name}" in c for c in cmds):
+        print(f"[lore] ✓ {event:<19} → lore hook {name}")
+    else:
+        ok = False
+        print(f"[lore] ✗ {event:<19} has no `lore hook {name}`")
 
-cmd = (lore_entry.get("hooks") or [{}])[0].get("command", "")
-uses_context = "lore context" in cmd
-matcher      = lore_entry.get("matcher", "")
+old = [c for c in commands("SessionStart")
+       if "lore hook session-start" not in c
+       and ("lore context" in c or "lore/CONTEXT.md" in c or "lore/GUARDRAILS.md" in c)]
+if old:
+    ok = False
+    print("[lore] ✗ an older lore SessionStart hook is still installed (it would load the context twice)")
 
-print("[lore] ✓ SessionStart hook found")
-print(f"[lore]   matcher  : {matcher or '(empty — fires on every session start)'}")
-if uses_context:
-    print("[lore]   loads Tier 1 via `lore context` : yes")
+lore_bin = shutil.which("lore") or os.path.expanduser("~/.local/bin/lore")
+if os.path.isfile(lore_bin) and os.access(lore_bin, os.X_OK):
+    try:
+        probe = subprocess.run([lore_bin, "hook", "--help"], capture_output=True, timeout=10)
+        version = subprocess.run([lore_bin, "--version"], capture_output=True, text=True, timeout=10).stdout.strip()
+        if probe.returncode == 0:
+            print(f"[lore] ✓ {lore_bin} ({version}) has `lore hook`")
+        else:
+            ok = False
+            print(f"[lore] ✗ {lore_bin} ({version}) is too old: no `lore hook` — reinstall the CLI (./install.sh)")
+    except Exception as e:
+        ok = False
+        print(f"[lore] ✗ could not run {lore_bin}: {e}")
 else:
-    print("[lore]   loads Tier 1 via `lore context` : NO — old `tail -150 CONTEXT.md` hook; run ./install.sh --claude to upgrade")
-guardrails_ok = context_ok = uses_context
+    ok = False
+    print("[lore] ✗ the lore CLI is not installed (not on PATH, not in ~/.local/bin)")
 
 skill_path = os.path.expanduser("~/.claude/skills/lore/SKILL.md")
 if os.path.exists(skill_path):
     print(f"[lore] ✓ Skill installed at {skill_path}")
 else:
+    ok = False
     print(f"[lore] ✗ Skill not found at {skill_path}")
-    print("[lore]   Fix: run  ./install.sh --claude")
 
-if not (guardrails_ok and context_ok):
+if not ok:
+    print("[lore]   Fix: run  ./install.sh --claude")
     sys.exit(1)
 PYEOF
 }
@@ -252,75 +282,118 @@ install_claude() {
   fi
 
   if ! command -v python3 &>/dev/null; then
-    echo "[lore] Warning: python3 not found — cannot write Claude hook. Add manually:"
-    echo '  SessionStart hook command: lore context 2>/dev/null'
+    echo "[lore] Warning: python3 not found — cannot write Claude hooks. Add manually, one per event:"
+    echo '  SessionStart → lore hook session-start      UserPromptSubmit → lore hook user-prompt'
+    echo '  PostToolUse → lore hook post-tool           PostToolUseFailure → lore hook post-tool-failure'
+    echo '  Stop → lore hook stop                       SessionEnd → lore hook session-end'
     return
   fi
 
-  python3 - <<'PYEOF'
-import json, os, sys
+  python3 - <<'PYEOF' || return 1
+import json, os, shutil, sys, tempfile, time
 
 settings_path = os.path.expanduser("~/.claude/settings.json")
 
-# `lore context` prints Tier 1 (INDEX, GUARDRAILS, STATE + latest log, or a
-# legacy CONTEXT.md's whole header) for the project the session starts in,
-# found by walking up from the cwd. The old hook was `tail -150 CONTEXT.md`,
-# which cut the Focus/Phase/Open/Next header off as the log grew (LOR-10).
-NEW_COMMAND = "lore context 2>/dev/null"
-OLD_TEMPLATE = (
-    'if [ -d "lore" ]; then'
-    ' echo "=== Project lore auto-loaded by global hook ===";'
-    ' echo "";'
-    ' echo "--- lore/GUARDRAILS.md ---";'
-    ' cat lore/GUARDRAILS.md 2>/dev/null;'
-    ' echo "";'
-    ' echo "--- lore/CONTEXT.md (last 150 lines) ---";'
-    ' tail -150 lore/CONTEXT.md 2>/dev/null;'
-    ' fi'
-)
-hook_entry = {
-    "matcher": "startup|resume|clear|compact",
-    "hooks": [{"type": "command", "command": NEW_COMMAND}],
-}
+# One `lore hook <event>` per Claude Code event. The hooks write the session
+# log (who said what, what the agent did) into the project's lore/, and
+# session-start also prints `lore context` (Tier 1) for the model. They do
+# nothing outside a repo with a lore/ folder and always exit 0.
+# ~/.local/bin is put on PATH because a GUI-launched Claude may not have it.
+def command(name):
+    return f'PATH="$HOME/.local/bin:$PATH" lore hook {name} 2>/dev/null || true'
 
-# Load or create settings
+# (event, hook name, timeout in seconds)
+EVENTS = [
+    ("SessionStart", "session-start", 30),
+    ("UserPromptSubmit", "user-prompt", 10),
+    ("PostToolUse", "post-tool", 10),
+    ("PostToolUseFailure", "post-tool-failure", 10),
+    ("Stop", "stop", 10),
+    ("SessionEnd", "session-end", 10),
+]
+
+def is_old_lore_hook(cmd):
+    """An earlier lore SessionStart hook: the stock `tail -150 CONTEXT.md`
+    template, a customised copy of it, or the 0.1 `lore context` hook."""
+    return "lore hook session-start" not in cmd and (
+        "lore context" in cmd or "lore/CONTEXT.md" in cmd or "lore/GUARDRAILS.md" in cmd
+    )
+
 if os.path.exists(settings_path):
-    with open(settings_path, 'r') as f:
-        try:
+    try:
+        with open(settings_path) as f:
             settings = json.load(f)
-        except json.JSONDecodeError:
-            settings = {}
+    except Exception as e:
+        print(f"[lore] ✗ {settings_path} is not valid JSON ({e}); not touching it. Fix it and re-run.")
+        sys.exit(1)
+    if not isinstance(settings, dict):
+        print(f"[lore] ✗ {settings_path} is not a JSON object; not touching it.")
+        sys.exit(1)
 else:
     settings = {}
 
+before = json.dumps(settings, sort_keys=True)
 hooks = settings.setdefault("hooks", {})
-session_start = hooks.setdefault("SessionStart", [])
+if not isinstance(hooks, dict):
+    print(f"[lore] ✗ \"hooks\" in {settings_path} is not an object; not touching it.")
+    sys.exit(1)
 
-# Idempotent, and upgrades the old installer's hook in place.
-for entry in session_start:
-    for h in entry.get("hooks", []):
-        cmd = h.get("command", "")
-        if "lore context" in cmd:
-            print("[lore] Claude Code hook already uses `lore context` — skipping")
-            sys.exit(0)
-        if cmd == OLD_TEMPLATE:
-            h["command"] = NEW_COMMAND
-            with open(settings_path, 'w') as f:
-                json.dump(settings, f, indent=2)
-            print(f"[lore] Upgraded the SessionStart hook to `lore context` → {settings_path}")
-            sys.exit(0)
-        if "lore/CONTEXT.md" in cmd or "lore/GUARDRAILS.md" in cmd:
-            print("[lore] A customised lore SessionStart hook is installed; not touching it.")
-            print("[lore]   Replace its `cat …GUARDRAILS / tail …CONTEXT.md` part with:  lore context 2>/dev/null")
-            sys.exit(0)
+notes = []
+for event, name, timeout in EVENTS:
+    entries = hooks.setdefault(event, [])
+    if not isinstance(entries, list):
+        print(f"[lore] ✗ hooks.{event} is not a list; not touching it.")
+        sys.exit(1)
+    present = False
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        kept = []
+        for h in entry.get("hooks") or []:
+            cmd = h.get("command", "") if isinstance(h, dict) else ""
+            if f"lore hook {name}" in cmd:
+                if present:
+                    notes.append(f"{event}: removed a duplicate lore hook")
+                    continue
+                present = True
+            elif event == "SessionStart" and is_old_lore_hook(cmd):
+                # The swap (LOR-10): the old hook's work is done by
+                # `lore hook session-start`, which prints `lore context`.
+                notes.append("SessionStart: swapped the old lore hook for `lore hook session-start`; it was:\n"
+                             f"[lore]       {cmd}")
+                if present:
+                    continue
+                h = {"type": "command", "command": command(name), "timeout": timeout}
+                present = True
+            kept.append(h)
+        if "hooks" in entry:
+            entry["hooks"] = kept
+    # Matcher groups the swap emptied are dropped; everything else is kept as it was.
+    hooks[event] = [e for e in entries if not (isinstance(e, dict) and "hooks" in e and not e["hooks"])]
+    if not present:
+        hooks[event].append({"hooks": [{"type": "command", "command": command(name), "timeout": timeout}]})
+        notes.append(f"{event}: added `lore hook {name}`")
 
-session_start.append(hook_entry)
+if json.dumps(settings, sort_keys=True) == before:
+    print("[lore] Claude Code hooks already installed — nothing to change")
+    sys.exit(0)
 
 os.makedirs(os.path.dirname(settings_path), exist_ok=True)
-with open(settings_path, 'w') as f:
+if os.path.exists(settings_path):
+    backup = f"{settings_path}.lore-backup-{time.strftime('%Y%m%d-%H%M%S')}"
+    shutil.copy2(settings_path, backup)
+    print(f"[lore] Backed up settings → {backup}")
+fd, tmp = tempfile.mkstemp(dir=os.path.dirname(settings_path), prefix=".settings.json.lore-")
+with os.fdopen(fd, "w") as f:
     json.dump(settings, f, indent=2)
+    f.write("\n")
+if os.path.exists(settings_path):
+    shutil.copymode(settings_path, tmp)
+os.replace(tmp, settings_path)
 
-print(f"[lore] Claude Code SessionStart hook installed → {settings_path}")
+for n in notes:
+    print(f"[lore]   {n}")
+print(f"[lore] Claude Code hooks installed → {settings_path}")
 PYEOF
 
   # Also copy the lore skill to ~/.claude/skills/
@@ -347,7 +420,34 @@ PYEOF
   fi
 
   echo ""
+  echo "[lore] Tip: so lore's log files never merge-conflict, run in each project:"
+  echo "[lore]   ./install.sh --merge-union <project>     (adds merge=union for lore/log to .gitattributes)"
+  echo ""
   verify_claude
+}
+
+# The session log is one file per session, so it does not conflict. The month
+# files (lore/log/YYYY-MM.md) and CHANGELOG.md are shared and append-only:
+# `merge=union` keeps both sides' lines instead of raising a conflict.
+install_merge_union() {
+  local attrs="$UNION_DIR/.gitattributes"
+  if [ ! -d "$UNION_DIR/lore" ]; then
+    echo "[lore] Error: $UNION_DIR has no lore/ folder."
+    exit 1
+  fi
+  local added=false
+  for line in "lore/log/*.md merge=union" "lore/log/sessions/**/*.md merge=union" "lore/CHANGELOG.md merge=union"; do
+    if ! grep -qxF "$line" "$attrs" 2>/dev/null; then
+      [ -s "$attrs" ] && [ -n "$(tail -c1 "$attrs")" ] && echo "" >> "$attrs"
+      echo "$line" >> "$attrs"
+      added=true
+    fi
+  done
+  if [ "$added" = true ]; then
+    echo "[lore] merge=union for lore's logs → $attrs (commit it)"
+  else
+    echo "[lore] $attrs already has merge=union for lore's logs (skipped)"
+  fi
 }
 
 # Parse flags
@@ -359,6 +459,8 @@ while [[ $# -gt 0 ]]; do
       SKILL_NAME="$2"; shift 2 ;;
     --hooks)
       PROJECT_DIR="$2"; shift 2 ;;
+    --merge-union)
+      UNION_DIR="$2"; shift 2 ;;
     --claude)
       INSTALL_CLAUDE=true; shift ;;
     --verify)
@@ -378,7 +480,7 @@ if [ "$VERIFY_CLAUDE" = true ]; then
 fi
 
 # Default: install CLI, then auto-wire Claude Code if detected
-if [ -z "$SKILL_DIR" ] && [ -z "$PROJECT_DIR" ] && [ "$INSTALL_CLAUDE" = false ]; then
+if [ -z "$SKILL_DIR" ] && [ -z "$PROJECT_DIR" ] && [ -z "$UNION_DIR" ] && [ "$INSTALL_CLAUDE" = false ]; then
   install_cli
   install_shell_function
   install_claude
@@ -405,6 +507,11 @@ fi
 
 if [ -n "$PROJECT_DIR" ]; then
   install_hooks
+  DID_SOMETHING=true
+fi
+
+if [ -n "$UNION_DIR" ]; then
+  install_merge_union
   DID_SOMETHING=true
 fi
 
