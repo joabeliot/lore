@@ -46,7 +46,7 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-
 .card .id { font-size: 11px; color: var(--muted); }
 .card .name { font-size: 13px; margin: 2px 0 4px; }
 .card .meta { display: flex; gap: 4px; flex-wrap: wrap; font-size: 11px; color: var(--text-2); }
-.list .row { display: grid; grid-template-columns: 170px 150px 70px 90px 110px 1fr; gap: 8px; padding: 6px 8px; border-bottom: 1px solid var(--surface); font-size: 12px; align-items: start; }
+.list .row { display: grid; grid-template-columns: 170px 150px 70px 90px 200px 1fr; gap: 8px; padding: 6px 8px; border-bottom: 1px solid var(--surface); font-size: 12px; align-items: start; }
 .list .row:hover { background: var(--surface); }
 .alert { padding: 10px 12px; border-radius: var(--radius); background: var(--surface); margin-bottom: 8px; display: flex; gap: 10px; align-items: center; }
 .alert .msg { flex: 1; }
@@ -76,6 +76,7 @@ th { color: var(--text-2); font-weight: 500; }
   <div class="tabs">
     <button class="tab active" data-view="board">Board</button>
     <button class="tab" data-view="feed">Live feed</button>
+    <button class="tab" data-view="log">Session log</button>
     <button class="tab" data-view="alerts">Alerts <span id="alertCount"></span></button>
     <button class="tab" data-view="runs">Runs</button>
     <button class="tab" data-view="contracts">Contracts</button>
@@ -147,8 +148,23 @@ async function renderFeed() {
       <span class="mono">${esc(e.action)}</span>
       <span>${badge(['ok','approve','set'].includes(e.result) ? 'ok' : ['error','blocked','forced','red','timeout'].includes(e.result) ? 'red' : 'warn', e.result)}</span>
       <span>${e.ticket ? `<a href="#" onclick="openTicket('${esc(e.ticket)}');return false" style="color:var(--accent)">${esc(e.ticket)}</a>` : ''}</span>
-      <span class="muted">${esc(e.actor)}</span>
+      <span class="muted" style="white-space:nowrap">👤 ${esc(e.actor)}</span>
       <span>${esc(e.detail)}</span>
+    </div>`).join('')}</div>`;
+}
+
+// Who said what and what the agent did, from lore/log/sessions/ (pushed with
+// the repo, so sessions from other machines are here too).
+async function renderLog() {
+  const es = await get(`/api/log?limit=300${state.project ? `&session=${encodeURIComponent(state.project)}` : ''}`);
+  if (!es.length) return '<div class="empty">No session log yet. Wire the hooks with <span class="mono">./install.sh --claude</span>, or write one with <span class="mono">lore log add</span>.</div>';
+  const cls = { user: 'todo', agent: 'review', tool: 'backlog', decision: 'ok', note: 'backlog' };
+  return `<div class="list">${es.map(e => `
+    <div class="row" style="grid-template-columns: 170px 80px 220px 1fr">
+      <span class="muted mono" style="white-space:nowrap">${esc(when(e.ts))}</span>
+      <span>${badge(cls[e.kind] || 'backlog', e.kind)}</span>
+      <span style="white-space:nowrap" title="${esc([e.model, e.machine, e.session].filter(Boolean).join(' · '))}">👤 ${esc(e.actor)}</span>
+      <span class="${e.kind === 'tool' ? 'mono' : ''}" style="white-space:pre-wrap;min-width:0;overflow-wrap:anywhere">${esc(e.text.length > 1200 ? e.text.slice(0, 1200) + ' …' : e.text)}</span>
     </div>`).join('')}</div>`;
 }
 
@@ -243,7 +259,7 @@ async function stop(uid, clear) {
   refresh();
 }
 
-const VIEWS = { board: renderBoard, feed: renderFeed, alerts: renderAlerts, runs: renderRuns, contracts: renderContracts };
+const VIEWS = { board: renderBoard, feed: renderFeed, log: renderLog, alerts: renderAlerts, runs: renderRuns, contracts: renderContracts };
 let busy = false;
 async function refresh() {
   if (busy) return;

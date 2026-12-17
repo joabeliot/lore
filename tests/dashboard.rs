@@ -218,3 +218,52 @@ fn the_page_carries_the_token_and_no_external_requests() {
         "the dashboard works offline and calls nothing outside"
     );
 }
+
+#[test]
+fn the_session_log_and_its_actors_reach_the_dashboard() {
+    let (sb, uid) = project();
+    sb.git_as("joabeliot");
+    sb.hook(
+        "session-start",
+        "s-1",
+        serde_json::json!({"source":"startup","model":"claude-fable-5-2"}),
+    );
+    sb.hook("user-prompt", "s-1", serde_json::json!({"prompt":"ship the dashboard"}));
+    sb.hook(
+        "post-tool",
+        "s-1",
+        serde_json::json!({"tool_name":"Bash","tool_input":{"command":"cargo build"},"tool_response":{"stdout":"","stderr":""}}),
+    );
+    let server = serve(&sb);
+    // The pushed log, newest first, with who and on which machine.
+    let log = get(server.port, &format!("/api/log?session={uid}"));
+    let log = log.as_array().unwrap();
+    assert_eq!(log.len(), 3, "{log:?}");
+    assert_eq!(log[0]["text"], "$ cargo build");
+    assert_eq!(log[0]["actor"], "joabeliot Claude (Fable)");
+    assert_eq!(log[0]["machine"], "testbox");
+    assert_eq!(log[1]["kind"], "user");
+    assert_eq!(log[1]["actor"], "joabeliot");
+    assert_eq!(
+        get(server.port, "/api/log").as_array().unwrap().len(),
+        3,
+        "every project"
+    );
+    // And the live feed carries the same entries as events, attributed.
+    let feed = get(server.port, &format!("/api/events?session={uid}"));
+    let adds: Vec<&serde_json::Value> = feed
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["action"] == "log.add")
+        .collect();
+    assert_eq!(adds.len(), 3, "{feed}");
+    assert_eq!(adds[0]["actor"], "joabeliot Claude (Fable)");
+    assert_eq!(adds[0]["detail"], "$ cargo build");
+    assert_eq!(adds[1]["result"], "user");
+    let (_, html) = http(server.port, "GET", "/", &format!("localhost:{}", server.port), &[], "");
+    assert!(
+        html.contains("data-view=\"log\"") && html.contains("renderLog"),
+        "the tab is there"
+    );
+}

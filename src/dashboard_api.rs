@@ -159,6 +159,40 @@ pub fn api_events(uid: Option<&str>, limit: usize) -> anyhow::Result<Value> {
     Ok(serde_json::to_value(evs)?)
 }
 
+/// The detailed session log of one project (or of every registered one),
+/// newest first: who said what, what the agent did. Read from the project's
+/// own `lore/log/sessions/`, so sessions pulled from other machines show too.
+pub fn api_log(uid: Option<&str>, limit: usize) -> anyhow::Result<Value> {
+    let which: Vec<Project> = match uid {
+        Some(u) => vec![project(u)?],
+        None => projects(),
+    };
+    let mut entries: Vec<Value> = Vec::new();
+    for p in &which {
+        let lore = std::path::Path::new(&p.lore_dir);
+        let files = crate::sessionlog::read_files(lore, false);
+        for f in files {
+            for e in f.entries {
+                entries.push(json!({
+                    "ts": e.ts,
+                    "offset": e.offset,
+                    "kind": e.kind,
+                    "actor": e.actor,
+                    "text": e.text,
+                    "session": e.session,
+                    "machine": f.meta.machine,
+                    "model": f.meta.model,
+                    "file": e.file,
+                    "project": p.name,
+                }));
+            }
+        }
+    }
+    entries.sort_by(|a, b| b["ts"].as_str().cmp(&a["ts"].as_str()));
+    entries.truncate(limit);
+    Ok(Value::Array(entries))
+}
+
 pub fn api_runs() -> anyhow::Result<Value> {
     let global_stop =
         std::path::Path::new(&format!("{}/.lore/STOP", std::env::var("HOME").unwrap_or_default())).exists();

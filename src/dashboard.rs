@@ -259,6 +259,7 @@ pub fn cmd_dashboard(port: u16, open: bool) -> anyhow::Result<()> {
                     _ => Err(anyhow::anyhow!("missing session or id")),
                 }),
                 "/api/events" => Some(api::api_events(q.get("session").map(String::as_str), limit)),
+                "/api/log" => Some(api::api_log(q.get("session").map(String::as_str), limit)),
                 "/api/runs" => Some(api::api_runs()),
                 "/api/alerts" => Some(api::api_alerts()),
                 "/api/contracts" => Some(
