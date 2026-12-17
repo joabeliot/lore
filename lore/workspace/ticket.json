@@ -845,7 +845,327 @@
           "detail": "LOR-23"
         }
       ]
+    },
+    {
+      "id": "LOR-24",
+      "name": "Actor identity + detailed session log with secret scrubbing (lore actor, lore log add/show)",
+      "description": "Contract §1 actor rule everywhere (LORE_ACTOR → git user.name → $USER; agents are '<git user> <Agent> (<Model>)'). One log file per session under lore/log/sessions/<day>/ so the log never merge-conflicts. Every text scrubbed before it is written.",
+      "context": [
+        "features/session-log.md"
+      ],
+      "plan": null,
+      "status": "inprogress",
+      "priority": "P0",
+      "tags": [
+        "log",
+        "actor",
+        "0.2.0"
+      ],
+      "source": "JB 2026-12-17 (0.2.0 overnight build; link contract with Keel and FML)",
+      "created": "2026-12-17",
+      "assigned_to": "morpeliot Claude (Fable)",
+      "started_at": "2026-12-17",
+      "completed_at": null,
+      "logs": [
+        {
+          "at": "2026-12-17T23:19:56.083775+00:00",
+          "event": "created",
+          "detail": "LOR-24"
+        },
+        {
+          "at": "2026-12-17T23:19:56.083809+00:00",
+          "event": "verify_added",
+          "detail": "lint"
+        },
+        {
+          "at": "2026-12-17T23:19:56.170039+00:00",
+          "event": "started",
+          "detail": "morpeliot Claude (Fable)"
+        }
+      ],
+      "verify": [
+        {
+          "name": "lint",
+          "cmd": "cargo clippy --all-targets -- -D warnings",
+          "timeout_secs": 600,
+          "expect": "pass"
+        }
+      ],
+      "started_head": "5372a5ff3e970ce422a60d66376a60a02fa15b3a"
+    },
+    {
+      "id": "LOR-25",
+      "name": "Claude Code hooks (lore hook <event>) + lore takeover",
+      "description": "session-start, user-prompt, post-tool(-failure), stop, session-end write the session log; works in any repo with lore/, never fails a session. lore takeover prints what another machine needs to continue, from pushed files only.",
+      "context": [
+        "features/session-log.md"
+      ],
+      "plan": null,
+      "status": "inprogress",
+      "priority": "P0",
+      "tags": [
+        "hooks",
+        "takeover",
+        "0.2.0"
+      ],
+      "source": "JB 2026-12-17 (0.2.0 overnight build; link contract with Keel and FML)",
+      "created": "2026-12-17",
+      "assigned_to": "morpeliot Claude (Fable)",
+      "started_at": "2026-12-17",
+      "completed_at": null,
+      "logs": [
+        {
+          "at": "2026-12-17T23:19:56.098219+00:00",
+          "event": "created",
+          "detail": "LOR-25"
+        },
+        {
+          "at": "2026-12-17T23:19:56.098221+00:00",
+          "event": "verify_added",
+          "detail": "lint"
+        },
+        {
+          "at": "2026-12-17T23:19:56.184525+00:00",
+          "event": "started",
+          "detail": "morpeliot Claude (Fable)"
+        }
+      ],
+      "verify": [
+        {
+          "name": "lint",
+          "cmd": "cargo clippy --all-targets -- -D warnings",
+          "timeout_secs": 600,
+          "expect": "pass"
+        }
+      ],
+      "started_head": "5372a5ff3e970ce422a60d66376a60a02fa15b3a"
+    },
+    {
+      "id": "LOR-26",
+      "name": "Hub: lore status, Tools section in lore context, keel/fml items in lore doctor",
+      "description": "Link contract §2 and §3. Fake keel/fml on a temp PATH in tests: present, absent, slow, garbage.",
+      "context": [
+        "features/session-log.md"
+      ],
+      "plan": null,
+      "status": "inprogress",
+      "priority": "P1",
+      "tags": [
+        "hub",
+        "keel",
+        "fml",
+        "0.2.0"
+      ],
+      "source": "JB 2026-12-17 (0.2.0 overnight build; link contract with Keel and FML)",
+      "created": "2026-12-17",
+      "assigned_to": "morpeliot Claude (Fable)",
+      "started_at": "2026-12-17",
+      "completed_at": null,
+      "logs": [
+        {
+          "at": "2026-12-17T23:19:56.107123+00:00",
+          "event": "created",
+          "detail": "LOR-26"
+        },
+        {
+          "at": "2026-12-17T23:19:56.107125+00:00",
+          "event": "verify_added",
+          "detail": "lint"
+        },
+        {
+          "at": "2026-12-17T23:19:56.197624+00:00",
+          "event": "started",
+          "detail": "morpeliot Claude (Fable)"
+        }
+      ],
+      "verify": [
+        {
+          "name": "lint",
+          "cmd": "cargo clippy --all-targets -- -D warnings",
+          "timeout_secs": 600,
+          "expect": "pass"
+        }
+      ],
+      "started_head": "5372a5ff3e970ce422a60d66376a60a02fa15b3a"
+    },
+    {
+      "id": "LOR-27",
+      "name": "Installer wires the six hooks and swaps the old SessionStart hook; lore sync; dashboard session log; 0.2.0",
+      "description": "install.sh --claude: idempotent, keeps other hooks, backs up settings.json, swaps stock/customised/0.1 lore SessionStart hooks (unblocks LOR-10). lore sync [--push] + opt-in LORE_AUTOSYNC. Dashboard: Session log tab, /api/log. Version 0.2.0.",
+      "context": [
+        "features/session-log.md"
+      ],
+      "plan": null,
+      "status": "inprogress",
+      "priority": "P1",
+      "tags": [
+        "installer",
+        "sync",
+        "dashboard",
+        "0.2.0"
+      ],
+      "source": "JB 2026-12-17 (0.2.0 overnight build; link contract with Keel and FML)",
+      "created": "2026-12-17",
+      "assigned_to": "morpeliot Claude (Fable)",
+      "started_at": "2026-12-17",
+      "completed_at": null,
+      "logs": [
+        {
+          "at": "2026-12-17T23:19:56.114517+00:00",
+          "event": "created",
+          "detail": "LOR-27"
+        },
+        {
+          "at": "2026-12-17T23:19:56.114519+00:00",
+          "event": "verify_added",
+          "detail": "lint"
+        },
+        {
+          "at": "2026-12-17T23:19:56.210525+00:00",
+          "event": "started",
+          "detail": "morpeliot Claude (Fable)"
+        }
+      ],
+      "verify": [
+        {
+          "name": "lint",
+          "cmd": "cargo clippy --all-targets -- -D warnings",
+          "timeout_secs": 600,
+          "expect": "pass"
+        }
+      ],
+      "started_head": "5372a5ff3e970ce422a60d66376a60a02fa15b3a"
+    },
+    {
+      "id": "LOR-28",
+      "name": "Run the hooks under a live Claude Code session and compare real payloads with the simulated ones",
+      "description": "0.2.0's hook tests feed payloads built from the documented shapes (code.claude.com/docs/en/hooks, read 2026-12-17). Not yet seen: a real Edit tool_response, Bash failures through PostToolUseFailure, subagent tool calls, CLAUDE_ENV_FILE taking effect, SessionEnd inside its 1.5 s budget. Run ./install.sh --claude, work a short session in a repo with lore/, read lore/log/sessions/ and lore takeover; fix what differs.",
+      "context": [
+        "features/session-log.md"
+      ],
+      "plan": null,
+      "status": "backlog",
+      "priority": "P0",
+      "tags": [
+        "hooks",
+        "verify"
+      ],
+      "source": "0.2.0 build, left open",
+      "created": "2026-12-17",
+      "assigned_to": null,
+      "started_at": null,
+      "completed_at": null,
+      "logs": [
+        {
+          "at": "2026-12-17T23:19:56.122426+00:00",
+          "event": "created",
+          "detail": "LOR-28"
+        }
+      ]
+    },
+    {
+      "id": "LOR-29",
+      "name": "Rotate ~/.lore/events.jsonl: every hook entry is an event now",
+      "description": "The dashboard reads the whole file on each poll. Hooks add an event per prompt and tool call (a few hundred a day). Rotate by month into ~/.lore/archive/events/ and have read_all take the tail.",
+      "context": [],
+      "plan": null,
+      "status": "backlog",
+      "priority": "P2",
+      "tags": [
+        "events",
+        "dashboard"
+      ],
+      "source": "0.2.0 build, left open",
+      "created": "2026-12-17",
+      "assigned_to": null,
+      "started_at": null,
+      "completed_at": null,
+      "logs": [
+        {
+          "at": "2026-12-17T23:19:56.129513+00:00",
+          "event": "created",
+          "detail": "LOR-29"
+        }
+      ]
+    },
+    {
+      "id": "LOR-30",
+      "name": "Decide how the session log leaves the machine by default (autosync, or a dedicated lore branch)",
+      "description": "A log only helps a takeover once it is pushed. Today: lore sync --push by hand or by the agent at session end, or LORE_AUTOSYNC=push (opt-in: commits and pushes lore/ on the work branch after every turn, with [skip ci]). Options: default autosync=commit; push to a separate lore-log branch with git plumbing so the work branch stays clean; or the stablishSDK logging DB JB mentioned. JB's call.",
+      "context": [
+        "features/session-log.md"
+      ],
+      "plan": null,
+      "status": "backlog",
+      "priority": "P1",
+      "tags": [
+        "sync",
+        "takeover",
+        "decision"
+      ],
+      "source": "0.2.0 build, left open",
+      "created": "2026-12-17",
+      "assigned_to": null,
+      "started_at": null,
+      "completed_at": null,
+      "logs": [
+        {
+          "at": "2026-12-17T23:19:56.136442+00:00",
+          "event": "created",
+          "detail": "LOR-30"
+        }
+      ]
+    },
+    {
+      "id": "LOR-31",
+      "name": "Hook entry points for other agents (Codex, agy, Hermes)",
+      "description": "Only Claude Code is wired. lore hook reads Claude Code's JSON; --agent names another agent in the actor. Codex and agy need their own adapters (or wrap their runs with lore log add).",
+      "context": [],
+      "plan": null,
+      "status": "backlog",
+      "priority": "P2",
+      "tags": [
+        "hooks",
+        "agents"
+      ],
+      "source": "0.2.0 build, left open",
+      "created": "2026-12-17",
+      "assigned_to": null,
+      "started_at": null,
+      "completed_at": null,
+      "logs": [
+        {
+          "at": "2026-12-17T23:19:56.144547+00:00",
+          "event": "created",
+          "detail": "LOR-31"
+        }
+      ]
+    },
+    {
+      "id": "LOR-32",
+      "name": "Scrubber: bare high-entropy strings, and a 'lore log scrub --check' audit of existing logs",
+      "description": "scrub.rs catches provider key shapes, NAME=value with secret-looking names, private key blocks, JWTs, URL credentials, and long random strings near password|secret|token|key. A random string with no keyword near it and no known prefix passes (git hashes and uuids look the same). Add an opt-in strict mode and a command that re-scans committed logs and reports hits.",
+      "context": [],
+      "plan": null,
+      "status": "backlog",
+      "priority": "P2",
+      "tags": [
+        "scrub",
+        "security"
+      ],
+      "source": "0.2.0 build, left open",
+      "created": "2026-12-17",
+      "assigned_to": null,
+      "started_at": null,
+      "completed_at": null,
+      "logs": [
+        {
+          "at": "2026-12-17T23:19:56.152553+00:00",
+          "event": "created",
+          "detail": "LOR-32"
+        }
+      ]
     }
   ],
-  "counter": 24
+  "counter": 33
 }

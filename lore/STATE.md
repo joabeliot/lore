@@ -1,16 +1,18 @@
 # State
 
-**Focus:** ADR 0001 is built: gates, inspect records, event log, conductor, dashboard, profiles, doctor. All on local stacked branches `lor-1-slice0` → … → `lor-7-audit`, unpushed, waiting for JB's review.
-**Phase:** R&D → feature-complete for ADR 0001 (v0.1.0 code, 125 tests green, fmt + clippy clean; not released)
+**Focus:** 0.2.0 is built and on `main`: actor identity, the detailed session log (one file per session), Claude Code hooks, `lore takeover`, `lore status`, the Keel/FML hub, `lore sync`, the installer's six hooks. It has not yet run under a live Claude Code session.
+**Phase:** 0.2.0 (ADR 0001 work from October + the takeover work; 204 tests green, fmt + clippy clean; no GitHub release)
 **Open:**
-- JB to review the stack; push and merge are JB's call (GUARDRAILS).
-- LOR-10 is blocked on JB: swap the SessionStart hook to `lore context` (`./install.sh --claude` upgrades the stock hook; this machine's hook is customised, so edit it by hand).
+- LOR-28 (P0): run the hooks in a real session and compare payloads. Everything in `tests/hooks.rs` is simulated from the documented shapes.
+- LOR-30 (P1): how the log leaves the machine by default. Today it is `lore sync --push` (by hand or by the agent), or `LORE_AUTOSYNC=push`, which is off.
+- LOR-10 is still marked blocked: `./install.sh --claude` now does the hook swap (settings.json is backed up first). Close it once the installer has run on JB's machines.
+- LOR-24..27 were closed with `--force` (inspect green, no independent reviewer overnight): JB to review.
 - `lore migrate --finish --confirm lore` to retire CONTEXT.md.
-- The installed `~/.local/bin/lore` is still the old 0.1.0. It can't read tickets in `review`/`blocked`, so install the new build before using lore on this repo.
-- LOR-19 (real agy/Codex smoke run), LOR-20 (releases), LOR-21..23.
+- The stop hook logs the agent's last message (`said:`), beyond the brief: JB to confirm (see `features/session-log.md`, Decisions).
+- LOR-19 (real agy/Codex smoke run), LOR-20 (releases), LOR-21..23, LOR-29, LOR-31, LOR-32.
 
 **Next:**
-- Review and merge the stack in branch order.
-- Install the new binary and swap the hook.
-- LOR-19 supervised conductor run.
-- Give lore's own tickets a clippy verify step (`--verify "lint: cargo clippy --all-targets -- -D warnings"`): inspect runs build + test only, and a clippy error slipped past it once (fixed in 74359e0).
+- Install the 0.2.0 binary, run `./install.sh --claude`, then `./install.sh --verify`.
+- LOR-28: one short real session in a repo with `lore/`, then read `lore takeover` from another clone.
+- Decide LOR-30 before the SDK rolls the hooks out to the service repos.
+- `./install.sh --merge-union <project>` in each project that has month log files.

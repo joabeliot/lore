@@ -9,6 +9,8 @@ src/main.rs        clap wiring only
 src/commands.rs    command logic (tickets, sessions, inspect)
 src/models.rs      structs + session/ticket file helpers
 src/dashboard.rs   tiny_http server; src/dashboard.html UI
+src/sessionlog.rs  the detailed session log (lore/log/sessions/); src/hook.rs writes it
+src/actor.rs, scrub.rs, takeover.rs, tools.rs, sync.rs   0.2.0: see lore/features/session-log.md
 skills/            agent skills shipped with lore
 lore/              this project's own memory (lore for lore)
 ```
@@ -37,6 +39,6 @@ cargo clippy -- -D warnings
 ## Session Rule
 At the end of every session:
 1. Rewrite `lore/STATE.md` with current state
-2. Append a compact entry (3-5 lines) to `lore/log/YYYY-MM.md`
+2. Append a compact entry (3-5 lines) to `lore/log/YYYY-MM.md`; `lore log add --kind decision "…"` for decisions and next steps
 3. `lore ticket done` only after `lore inspect` passes
 4. Never write to `lore/OG.md` or `lore/MISSION.md`

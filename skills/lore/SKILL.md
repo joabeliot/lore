@@ -148,6 +148,7 @@ A concrete sequence for any agent operating in a project with `lore`. Follow thi
 4. Load Tier 2 files only as the task requires — announce which ones you load
 
 ### During a session
+- The hooks log your prompts and tool calls for you (`lore/log/sessions/`). Add what a hook cannot know with `lore log add --kind decision "…"`: a decision, why you chose it, the exact next step (`Next: …` lines are what `lore takeover` shows).
 - Load Tier 2 files as needed, name what you loaded
 - Update ticket state as it changes — `lore ticket start <ID>`, `lore ticket done <ID>` — don't wait until the end
 - Log significant decisions to `decisions/` as you make them, not in bulk at session end
@@ -161,6 +162,7 @@ Do all of the following before closing:
 4. **Update feature files** for anything that started, changed, or completed. If you touched code under a lore file's `paths`, re-verify that file and bump its `verified_at`
 5. **Update `testing/registry.md`** if tests were added or removed
 6. **Write decision files** for any significant architectural choices made this session
+7. **Get lore off this machine** — `lore sync --push` commits what changed under `lore/` (only that) and pushes it. A log that is only on your disk cannot be taken over from another machine.
 
 Never skip the session-end update. A lore that isn't updated after every session is a lore that lies.
 
@@ -287,6 +289,41 @@ Format: `[Conductor] / [Sub-agent]` — replace with actual names (e.g. `Jerry /
 
 ---
 
+### `log/sessions/<YYYY-MM-DD>/` — the detailed session log
+**Audience:** Whoever takes over, and the dashboard. Read with `lore log show` and `lore takeover`, not loaded whole.
+**Purpose:** The detailed account: every user prompt (verbatim), what the agent did (edits, commands, commits, test runs), turn summaries, who and which model. `log/YYYY-MM.md` stays the short narrative.
+**Rule:** Written only by `lore hook …` and `lore log add`. Never edit by hand. One file per agent session (`HHMM-<git user>-<session id, 8 chars>.md`, UTC) or per actor, machine and day outside one (`<actor>-<machine>.md`), so the log never merge-conflicts. Every text is scrubbed of secrets before it is written.
+
+**File:**
+```markdown
+---
+session: 00893aaf-19fa-41d2-8238-13269b9b3ca0
+actor: joabeliot Claude (Fable)
+user: joabeliot
+agent: Claude
+model: claude-fable-5-2
+machine: mac-mini
+branch: main
+head: 0e47885
+cwd: /Users/joab/projects/api
+started: 2026-12-17T03:04:05.100Z
+---
+
+# Session log — joabeliot Claude (Fable) — 2026-12-17
+
+### 2026-12-17T03:04:05.123Z +05:30 · user · joabeliot
+the prompt, verbatim
+
+### 2026-12-17T03:04:19.870Z +05:30 · tool · joabeliot Claude (Fable)
+edit src/gate.rs (+12 -3)
+```
+
+Entry header: `### <UTC time> <writer's local offset> · <kind> · <actor>`. Kinds: `user`, `agent`, `tool`, `decision`, `note`.
+
+**Actor** (the same rule in Lore, Keel and FML): a person is their git username; an agent is `<git username> <Agent> (<Model>)`, e.g. `joabeliot Claude (Fable)`. Resolved as `LORE_ACTOR` if set, else `git config user.name`, else `$USER`. `lore actor` prints it.
+
+---
+
 ### `sessions/`
 **Audience:** Humans, on demand. **Never auto-loaded.**
 **Purpose:** Raw, auto-captured session logs (written by a hook, not by agents). Evidence, not memory.
@@ -405,7 +442,17 @@ lore doctor                 # docs: backticked files, `lore` commands, /api/ rou
                             # state: STATE.md older than the newest log entry; legacy CONTEXT.md; old log months
 lore doctor docs --all      # also ideas/, decisions/, bullpen/, skills/
 lore doctor linked          # code-linked docs whose `paths` changed since `verified_at` (`git log <verified_at>..HEAD -- <paths>`)
-lore log archive [--keep 3] # move older log months to log/archive/
+lore log archive [--keep 3] # move older log months (and session-log days) to log/archive/
+
+# The session log: who said what, what the agent did (secrets are scrubbed on the way in)
+lore actor                                         # who am I: git username, or "<git username> Claude (Fable)"
+lore actor --agent Claude --model claude-fable-5-2 [--set-env]   # compose an agent's actor (export LORE_ACTOR=…)
+lore log add "text" [--kind user|agent|tool|decision|note] [--actor A] [--session ID]   # `-` reads stdin
+lore log show [--since 2h|3d|2026-12-17] [--actor A] [--kind K] [--session ID] [--last N] [--json]
+lore takeover [--json] [--session ID]              # what another machine needs to continue the last session
+lore sync [--push]                                 # commit lore/ only; --push sends it
+lore status [--json]                               # lore's status (shape shared with keel and fml); exit 1 when not ok
+lore context --budget 9500                         # Tier 1 trimmed to fit a hook's 10,000 characters
 
 # Create from a lore package zip (lore/ folder inside)
 lore create project --unzip /path/to/archive.zip --name "..." --shorthand MYA
@@ -950,13 +997,21 @@ The `post-commit` hook appends every commit to `CHANGELOG.md` automatically. Ins
 ./install.sh --hooks /path/to/your/project
 ```
 
-### Session-start hook (agent-side, per developer)
+### Claude Code hooks (agent-side, per developer)
 
-A `SessionStart` hook in the agent's own settings (e.g. `~/.claude/settings.json`) injects Tier 1 when a session begins: `lore context`. It finds the project by walking up from the cwd and prints, in order, `INDEX.md`, `GUARDRAILS.md`, `STATE.md` and the latest `log/` entries (legacy: the whole `CONTEXT.md` header plus its latest entries — never just the tail), then `local/`. It never prints `sessions/`, `OG.md` or `MISSION.md`, and prints nothing outside a project, so the hook can run everywhere:
+`./install.sh --claude` wires one `lore hook <event>` per Claude Code event into `~/.claude/settings.json` (`--verify` checks them):
 
-```json
-{ "type": "command", "command": "lore context 2>/dev/null" }
-```
+| Event | Command | Effect |
+|---|---|---|
+| `SessionStart` | `lore hook session-start` | resolves the actor, logs the start (model, branch, cwd, machine), exports `LORE_ACTOR` and `LORE_SESSION` to the session's shell, prints `lore context` (`--no-context` to log only) |
+| `UserPromptSubmit` | `lore hook user-prompt` | logs the prompt verbatim as the user |
+| `PostToolUse` / `PostToolUseFailure` | `lore hook post-tool` / `post-tool-failure` | logs edits (path, line counts), commands (exit status, first line of a failure), commits, pushes, test runs. Reads and searches are skipped unless `LORE_LOG_READS=1` |
+| `Stop` | `lore hook stop` | logs a turn summary (files, commands, commits, git state, the agent's last message) |
+| `SessionEnd` | `lore hook session-end` | logs the end and the git state |
+
+A hook reads Claude Code's JSON on stdin, works in any repo with a `lore/` folder (registered or not), does nothing elsewhere, and always exits 0. `LORE_LOG=0` turns logging off; `LORE_AUTOSYNC=commit|push` makes `stop` and `session-end` run `lore sync` behind them.
+
+`lore context` finds the project by walking up from the cwd and prints, in order, `INDEX.md`, `GUARDRAILS.md`, `STATE.md` and the latest `log/` entries (legacy: the whole `CONTEXT.md` header plus its latest entries — never just the tail), then `local/`, a pointer to the last logged session, and a **Tools** line each for Keel and FML when they are installed. It never prints `sessions/`, `OG.md` or `MISSION.md`, and prints nothing outside a project.
 
 `lore context --for <file>` adds the code-linked lore files whose front-matter `paths` cover that file.
 

@@ -13,6 +13,7 @@
 | `decisions/conductor-and-gates.md` | Conductor, gates, event log, resume, dashboard (ADR 0001, findings F1–F9, test plan) |
 | `decisions/agent-orchestration-model.md` | Delegating to agy/Codex/Hermes; worker permissions; why no framework |
 | `features/conductor.md` | Working on `lore conductor` |
+| `features/session-log.md` | Actor, session log, hooks, takeover, sync, `lore status`, Keel/FML hub (0.2.0) |
 | `features/takeme.md` | Touching `lore takeme` or the shell wrapper |
 | `ideas/doorstallor-pilot-findings.md` | Starting the pilot on doorstallor; what its gate lacks |
 | `ideas/overnight-runs.md` | Anything unattended (preconditions live here) |
