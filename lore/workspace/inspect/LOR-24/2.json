@@ -1,0 +1,62 @@
+{
+  "n": 2,
+  "ticket": "LOR-24",
+  "at": "2026-12-17T23:21:13.652938+00:00",
+  "head": "a6f80433517266e87d04240b4f708dd5fed5180a",
+  "dirty": [],
+  "protect_hash": "",
+  "ok": true,
+  "checks": [
+    {
+      "name": "context features/session-log.md",
+      "kind": "context",
+      "ok": true,
+      "timed_out": false,
+      "duration_ms": 0,
+      "tail": ""
+    },
+    {
+      "name": "working directory",
+      "kind": "workdir",
+      "ok": true,
+      "timed_out": false,
+      "duration_ms": 0,
+      "tail": ""
+    },
+    {
+      "name": "git repo",
+      "kind": "git",
+      "ok": true,
+      "timed_out": false,
+      "duration_ms": 0,
+      "tail": ""
+    },
+    {
+      "name": "cargo build",
+      "kind": "build",
+      "ok": true,
+      "code": 0,
+      "timed_out": false,
+      "duration_ms": 213,
+      "tail": "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.18s"
+    },
+    {
+      "name": "cargo test",
+      "kind": "build",
+      "ok": true,
+      "code": 0,
+      "timed_out": false,
+      "duration_ms": 15676,
+      "tail": "running 7 tests\ntest attach_reads_the_shorthand_from_ticket_json ... ok\ntest attaching_twice_is_a_no_op ... ok\ntest ticket_add_prefers_ticket_json_over_an_empty_session_shorthand ... ok\ntest attach_leaves_the_committed_config_alone ... ok\ntest ticket_add_after_attach_mints_a_prefixed_id ... ok\ntest editing_the_shorthand_repairs_ids_minted_without_one ... ok\ntest editing_the_shorthand_renames_ids_once ... ok\n\ntest result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.18s\n\n\nrunning 4 tests\ntest sync_outside_a_project_or_a_repo_is_harmless ... ok\ntest sync_refuses_mid_merge_and_says_when_there_is_no_upstream ... ok\ntest sync_commits_only_lore_and_push_sends_it ... ok\ntest autosync_is_off_by_default_and_pushes_each_turn_when_asked ... ok\n\ntest result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.06s\n\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.04s\n     Running unittests src/main.rs (target/debug/deps/lore-2c0e2dcc94a64502)\n     Running tests/audit.rs (target/debug/deps/audit-65da7b9409b8e4a0)\n     Running tests/concurrency.rs (target/debug/deps/concurrency-6775d9a130a75584)\n     Running tests/conductor.rs (target/debug/deps/conductor-e6e588bff6adea46)\n     Running tests/contracts.rs (target/debug/deps/contracts-0dee2e1b22f46c89)\n     Running tests/cwd.rs (target/debug/deps/cwd-51cbab2439bee2fb)\n     Running tests/dashboard.rs (target/debug/deps/dashboard-5a5f386fc59af225)\n     Running tests/destructive.rs (target/debug/deps/destructive-72c23b52418d906c)\n     Running tests/doctor.rs (target/debug/deps/doctor-01ea912854a9b290)\n     Running tests/events.rs (target/debug/deps/events-8eede77e404d774f)\n     Running tests/gate.rs (target/debug/deps/gate-d31d339a92cbd9c4)\n     Running tests/hooks.rs (target/debug/deps/hooks-05e0de624e5583a9)\n     Running tests/hub.rs (target/debug/deps/hub-e798473ec351c3fc)\n     Running tests/inspect.rs (target/debug/deps/inspect-388840e9152c9811)\n     Running tests/packet.rs (target/debug/deps/packet-f433ebb6679e1e9f)\n     Running tests/profiles.rs (target/debug/deps/profiles-2c6808e3d79da094)\n     Running tests/sessionlog.rs (target/debug/deps/sessionlog-5dba1818bcd9521a)\n     Running tests/shorthand.rs (target/debug/deps/shorthand-da87ec2ef434efa8)\n     Running tests/sync.rs (target/debug/deps/sync-87683d75f78aeeb8)"
+    },
+    {
+      "name": "lint",
+      "kind": "verify",
+      "ok": true,
+      "code": 0,
+      "timed_out": false,
+      "duration_ms": 515,
+      "tail": "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.34s"
+    }
+  ]
+}

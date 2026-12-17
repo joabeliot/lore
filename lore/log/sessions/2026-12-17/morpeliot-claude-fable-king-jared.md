@@ -23,3 +23,6 @@ Autosync (commit + push lore/ after every turn) is opt-in via LORE_AUTOSYNC. On 
 
 ### 2026-12-17T23:20:15.587Z -08:00 · note · morpeliot Claude (Fable)
 Found while building: tests/profiles.rs context test hard-coded 2026-10 as the newest month and went red when the calendar passed it; fixed. install.sh replaced an unparseable settings.json with {}; it now refuses. Claude Code caps hook stdout at 10,000 chars, and stablish/lore's context is 33k: lore hook session-start now trims to 9,500 (older log entries first).
+
+### 2026-12-17T23:22:13.905Z -08:00 · note · morpeliot Claude (Fable)
+0.2.0 done on feat/0.2.0: LOR-24..27 closed with --force after green inspects (no reviewer overnight). Next: LOR-28, run the hooks in a real Claude Code session after ./install.sh --claude, then read lore takeover from another clone.

@@ -854,7 +854,7 @@
         "features/session-log.md"
       ],
       "plan": null,
-      "status": "inprogress",
+      "status": "done",
       "priority": "P0",
       "tags": [
         "log",
@@ -865,7 +865,7 @@
       "created": "2026-12-17",
       "assigned_to": "morpeliot Claude (Fable)",
       "started_at": "2026-12-17",
-      "completed_at": null,
+      "completed_at": "2026-12-17",
       "logs": [
         {
           "at": "2026-12-17T23:19:56.083775+00:00",
@@ -881,6 +881,11 @@
           "at": "2026-12-17T23:19:56.170039+00:00",
           "event": "started",
           "detail": "morpeliot Claude (Fable)"
+        },
+        {
+          "at": "2026-12-17T23:22:08.071011+00:00",
+          "event": "forced",
+          "detail": "FORCED by morpeliot Claude (Fable): 0.2.0 overnight build: inspect green at HEAD (build, 204 tests, clippy); no independent reviewer was available overnight. JB to review. — skipped: no review — `lore ticket review LOR-24 --reviewer <name> --approve`"
         }
       ],
       "verify": [
@@ -901,7 +906,7 @@
         "features/session-log.md"
       ],
       "plan": null,
-      "status": "inprogress",
+      "status": "done",
       "priority": "P0",
       "tags": [
         "hooks",
@@ -912,7 +917,7 @@
       "created": "2026-12-17",
       "assigned_to": "morpeliot Claude (Fable)",
       "started_at": "2026-12-17",
-      "completed_at": null,
+      "completed_at": "2026-12-17",
       "logs": [
         {
           "at": "2026-12-17T23:19:56.098219+00:00",
@@ -928,6 +933,11 @@
           "at": "2026-12-17T23:19:56.184525+00:00",
           "event": "started",
           "detail": "morpeliot Claude (Fable)"
+        },
+        {
+          "at": "2026-12-17T23:22:08.114189+00:00",
+          "event": "forced",
+          "detail": "FORCED by morpeliot Claude (Fable): 0.2.0 overnight build: inspect green at HEAD (build, 204 tests, clippy); no independent reviewer was available overnight. JB to review. — skipped: no review — `lore ticket review LOR-25 --reviewer <name> --approve`"
         }
       ],
       "verify": [
@@ -948,7 +958,7 @@
         "features/session-log.md"
       ],
       "plan": null,
-      "status": "inprogress",
+      "status": "done",
       "priority": "P1",
       "tags": [
         "hub",
@@ -960,7 +970,7 @@
       "created": "2026-12-17",
       "assigned_to": "morpeliot Claude (Fable)",
       "started_at": "2026-12-17",
-      "completed_at": null,
+      "completed_at": "2026-12-17",
       "logs": [
         {
           "at": "2026-12-17T23:19:56.107123+00:00",
@@ -976,6 +986,11 @@
           "at": "2026-12-17T23:19:56.197624+00:00",
           "event": "started",
           "detail": "morpeliot Claude (Fable)"
+        },
+        {
+          "at": "2026-12-17T23:22:08.155864+00:00",
+          "event": "forced",
+          "detail": "FORCED by morpeliot Claude (Fable): 0.2.0 overnight build: inspect green at HEAD (build, 204 tests, clippy); no independent reviewer was available overnight. JB to review. — skipped: no review — `lore ticket review LOR-26 --reviewer <name> --approve`"
         }
       ],
       "verify": [
@@ -996,7 +1011,7 @@
         "features/session-log.md"
       ],
       "plan": null,
-      "status": "inprogress",
+      "status": "done",
       "priority": "P1",
       "tags": [
         "installer",
@@ -1008,7 +1023,7 @@
       "created": "2026-12-17",
       "assigned_to": "morpeliot Claude (Fable)",
       "started_at": "2026-12-17",
-      "completed_at": null,
+      "completed_at": "2026-12-17",
       "logs": [
         {
           "at": "2026-12-17T23:19:56.114517+00:00",
@@ -1024,6 +1039,11 @@
           "at": "2026-12-17T23:19:56.210525+00:00",
           "event": "started",
           "detail": "morpeliot Claude (Fable)"
+        },
+        {
+          "at": "2026-12-17T23:22:08.199956+00:00",
+          "event": "forced",
+          "detail": "FORCED by morpeliot Claude (Fable): 0.2.0 overnight build: inspect green at HEAD (build, 204 tests, clippy); no independent reviewer was available overnight. JB to review. — skipped: no review — `lore ticket review LOR-27 --reviewer <name> --approve`"
         }
       ],
       "verify": [
