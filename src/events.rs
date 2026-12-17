@@ -74,13 +74,10 @@ pub fn note_result(result: &str) {
     DRAFT.with(|d| d.borrow_mut().result = Some(result.to_string()));
 }
 
-/// Who is acting: `LORE_ACTOR`, else the noted `--agent`, else `$USER`.
+/// Who is acting when a command names nobody: the shared actor rule
+/// (`LORE_ACTOR`, else the git username, else `$USER` — see actor.rs).
 pub fn default_actor() -> String {
-    std::env::var("LORE_ACTOR")
-        .ok()
-        .filter(|s| !s.is_empty())
-        .or_else(|| std::env::var("USER").ok())
-        .unwrap_or_else(|| "unknown".to_string())
+    crate::actor::resolve()
 }
 
 pub fn events_path() -> PathBuf {

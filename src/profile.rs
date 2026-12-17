@@ -11,7 +11,7 @@
 //   hook's job. The old hook printed the last 150 lines of CONTEXT.md, which
 //   cut the Focus/Phase/Open/Next header off as the log grew.
 
-use crate::project::{find_lore_dir, Project};
+use crate::project::Project;
 use crate::store::atomic_write;
 use std::path::{Path, PathBuf};
 
@@ -497,22 +497,139 @@ pub fn files_for(lore: &Path, target: &str) -> Vec<PathBuf> {
 
 /// Tier 1 for the project at the cwd. Prints nothing (and succeeds) outside
 /// one, so a global hook can call it anywhere.
-pub fn cmd_context(entries: usize, for_path: Option<&str>) -> anyhow::Result<()> {
-    let Some(lore) = find_lore_dir(&std::env::current_dir()?) else {
+pub fn cmd_context(entries: usize, for_path: Option<&str>, budget: Option<usize>) -> anyhow::Result<()> {
+    print_context(&std::env::current_dir()?, entries, for_path, budget)
+}
+
+/// Claude Code adds at most 10,000 characters of a hook's stdout to the
+/// model's context; past that it shows a 2,000-character preview and a file
+/// path. The session-start hook prints within this, so Tier 1 always lands.
+pub const HOOK_BUDGET: usize = 9_500;
+
+fn rendered_len(sections: &[(String, String)]) -> usize {
+    sections
+        .iter()
+        .map(|(t, b)| t.chars().count() + b.trim_end().chars().count() + 10)
+        .sum()
+}
+
+fn cut_chars(s: &str, max: usize) -> String {
+    if s.chars().count() <= max {
+        return s.to_string();
+    }
+    let mut out: String = s.chars().take(max).collect();
+    if let Some(i) = out.rfind('\n') {
+        if i > max / 2 {
+            out.truncate(i);
+        }
+    }
+    out
+}
+
+/// Make `sections` fit `budget` characters, giving up the least important
+/// text first: older log entries, long log entries, the list of other lore
+/// projects, then the tail of the longest section. Says what it did.
+pub fn fit_to_budget(mut sections: Vec<(String, String)>, head: &str, budget: usize) -> Vec<(String, String)> {
+    let over = |s: &[(String, String)]| rendered_len(s) + head.chars().count() + 220 > budget;
+    if !over(&sections) {
+        return sections;
+    }
+    let mut cut: Vec<String> = Vec::new();
+    if let Some(i) = sections.iter().position(|(t, _)| t.starts_with("latest ")) {
+        let (_, mut entries) = split_context(&sections[i].1);
+        let had = entries.len();
+        let set = |sections: &mut Vec<(String, String)>, entries: &[LogEntry]| {
+            sections[i] = (
+                format!(
+                    "latest {} log entr{}",
+                    entries.len(),
+                    if entries.len() == 1 { "y" } else { "ies" }
+                ),
+                entries
+                    .iter()
+                    .map(|e| e.text.trim_end())
+                    .collect::<Vec<_>>()
+                    .join("\n\n"),
+            );
+        };
+        while entries.len() > 1 && over(&sections) {
+            entries.remove(0);
+            set(&mut sections, &entries);
+        }
+        if entries.len() < had {
+            cut.push(format!("{} older log entries", had - entries.len()));
+        }
+        if over(&sections) {
+            for e in &mut entries {
+                if e.text.chars().count() > 700 {
+                    e.text = format!("{}\n… (entry cut)", cut_chars(&e.text, 700));
+                }
+            }
+            set(&mut sections, &entries);
+            cut.push("long log entries".to_string());
+        }
+    }
+    if over(&sections) {
+        if let Some(i) = sections.iter().position(|(t, _)| t.starts_with("other lore projects")) {
+            let n = sections[i].1.lines().count();
+            sections[i].1 = format!("{n} of them; `lore context` lists them");
+            cut.push("the list of other lore projects".to_string());
+        }
+    }
+    // Last resort: the tail of whatever is longest, until it fits.
+    for _ in 0..sections.len() * 2 {
+        if !over(&sections) {
+            break;
+        }
+        let excess = rendered_len(&sections) + head.chars().count() + 220 - budget;
+        let Some(i) = (0..sections.len()).max_by_key(|i| sections[*i].1.chars().count()) else {
+            break;
+        };
+        let len = sections[i].1.chars().count();
+        let keep = len.saturating_sub(excess + 60).max(len / 3).max(200);
+        if keep >= len {
+            break;
+        }
+        sections[i].1 = format!(
+            "{}\n… (cut here; read the file for the rest)",
+            cut_chars(&sections[i].1, keep)
+        );
+        cut.push(format!("the end of {}", sections[i].0));
+    }
+    if !cut.is_empty() {
+        sections.push((
+            "trimmed".to_string(),
+            format!(
+                "To fit the 10,000 characters a session-start hook may add, this left out: {}. Run `lore context` for all of it.",
+                cut.join("; ")
+            ),
+        ));
+    }
+    sections
+}
+
+/// Tier 1 for the project at or above `start`. A lore dir without a
+/// config.yml (a service repo with only INDEX/GUARDRAILS/CONTEXT) counts.
+pub fn print_context(
+    start: &Path,
+    entries: usize,
+    for_path: Option<&str>,
+    budget: Option<usize>,
+) -> anyhow::Result<()> {
+    let Some(lore) = crate::project::find_any_lore_dir(start) else {
         return Ok(());
     };
     let root = lore.parent().unwrap_or(Path::new(".")).to_path_buf();
+    let sections: std::cell::RefCell<Vec<(String, String)>> = std::cell::RefCell::new(Vec::new());
     let show = |title: &str, body: &str| {
-        println!("--- {title} ---");
-        println!("{}", body.trim_end());
-        println!();
+        sections
+            .borrow_mut()
+            .push((title.to_string(), body.trim_end().to_string()));
     };
     let read = |rel: &str| std::fs::read_to_string(lore.join(rel)).ok();
-    let name = crate::models::read_config(&lore.join("config.yml").to_string_lossy())
-        .map(|c| c.project)
-        .unwrap_or_default();
+    let name = crate::project::project_name(&lore);
 
-    println!("=== lore: {} ({}) ===\n", name, lore.display());
+    let head = format!("=== lore: {} ({}) ===\n", name, lore.display());
     if let Some(s) = read("INDEX.md") {
         show("lore/INDEX.md", &s);
     }
@@ -602,6 +719,32 @@ pub fn cmd_context(entries: usize, for_path: Option<&str>) -> anyhow::Result<()>
         );
     }
 
+    // The detailed session log: point at it rather than print it.
+    let sessions = crate::sessionlog::read_files(&lore, false);
+    if let Some(f) = sessions
+        .iter()
+        .filter(|f| !f.entries.is_empty())
+        .max_by_key(|f| f.entries.last().map(|e| e.ts.clone()))
+    {
+        show(
+            "session log",
+            &format!(
+                "last logged: {} on {} at {} ({} entries, {})\n`lore takeover` shows where that session left off; `lore log show --last 30` the trail.",
+                if f.meta.actor.is_empty() { "?" } else { &f.meta.actor },
+                if f.meta.machine.is_empty() { "?" } else { &f.meta.machine },
+                f.entries.last().map(|e| e.ts.as_str()).unwrap_or(""),
+                f.entries.len(),
+                f.rel
+            ),
+        );
+    }
+
+    // Keel and FML, when installed (link contract §3). Never fatal.
+    let tools = crate::tools::tool_lines(&root);
+    if !tools.is_empty() {
+        show("Tools", &tools.join("\n"));
+    }
+
     if let Some(target) = for_path {
         let abs = std::fs::canonicalize(target).unwrap_or_else(|_| PathBuf::from(target));
         let root = std::fs::canonicalize(&root).unwrap_or(root);
@@ -621,6 +764,16 @@ pub fn cmd_context(entries: usize, for_path: Option<&str>) -> anyhow::Result<()>
                 );
             }
         }
+    }
+    let mut sections = sections.into_inner();
+    if let Some(b) = budget {
+        sections = fit_to_budget(sections, &head, b);
+    }
+    println!("{head}");
+    for (title, body) in &sections {
+        println!("--- {title} ---");
+        println!("{}", body.trim_end());
+        println!();
     }
     Ok(())
 }
@@ -676,6 +829,43 @@ mod tests {
         assert_eq!(entries[0].date, "2026-10-09");
         assert_eq!(entries[0].text, "### 2026-10-09 — B\nsecond\n");
         assert_eq!(entries[1].text, "### 2026-09-30 (cont.) — A\nfirst\nLoaded: x\n");
+    }
+
+    #[test]
+    fn a_budget_drops_old_log_entries_first_and_says_so() {
+        let entry = |d: u32| format!("### 2026-10-{d:02} — dev\n{}", "words ".repeat(120));
+        let sections = vec![
+            ("lore/GUARDRAILS.md".to_string(), "rules ".repeat(100)),
+            (
+                "latest 5 log entries".to_string(),
+                (1..=5).map(entry).collect::<Vec<_>>().join("\n\n"),
+            ),
+            ("other lore projects under here".to_string(), "a\nb\nc".to_string()),
+        ];
+        let all = rendered_len(&sections);
+        assert_eq!(
+            fit_to_budget(sections.clone(), "head", all + 1000),
+            sections,
+            "under budget: untouched"
+        );
+        let fitted = fit_to_budget(sections.clone(), "head", 2500);
+        assert!(rendered_len(&fitted) + 4 <= 2500, "{}", rendered_len(&fitted));
+        assert_eq!(fitted[0], sections[0], "the rules are kept whole");
+        assert!(fitted[1].0.starts_with("latest 2 log entr"), "{}", fitted[1].0);
+        assert!(
+            fitted[1].1.contains("2026-10-05") && !fitted[1].1.contains("2026-10-01"),
+            "newest kept"
+        );
+        assert!(
+            fitted.last().unwrap().1.contains("3 older log entries"),
+            "{:?}",
+            fitted.last()
+        );
+        // Even one enormous file is cut to fit rather than blowing the cap.
+        let huge = vec![("lore/CONTEXT.md (header)".to_string(), "x".repeat(50_000))];
+        let fitted = fit_to_budget(huge, "head", 9_500);
+        assert!(rendered_len(&fitted) < 9_500);
+        assert!(fitted[0].1.ends_with("(cut here; read the file for the rest)"));
     }
 
     #[test]

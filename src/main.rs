@@ -1,3 +1,4 @@
+mod actor;
 mod commands;
 mod conductor;
 mod contracts;
@@ -6,14 +7,20 @@ mod dashboard_api;
 mod doctor;
 mod events;
 mod gate;
+mod hook;
 mod inspect;
 mod models;
 mod packet;
 mod proc;
 mod profile;
 mod project;
+mod scrub;
+mod sessionlog;
 mod store;
+mod sync;
+mod takeover;
 mod ticket_gate;
+mod tools;
 
 use clap::{Parser, Subcommand};
 
@@ -105,6 +112,9 @@ enum Commands {
         /// Also print the code-linked lore files whose `paths` cover this file
         #[arg(long = "for")]
         for_path: Option<String>,
+        /// Trim to this many characters (older log entries go first); the session-start hook uses 9500
+        #[arg(long)]
+        budget: Option<usize>,
     },
     /// Find lore that lies: stale doc references, quiet or finished-but-open tickets, stale STATE.md
     Doctor {
@@ -169,6 +179,60 @@ enum Commands {
         /// One JSON object per line
         #[arg(long)]
         json: bool,
+    },
+    /// Print who is acting: the git username, or `<git username> <Agent> (<Model>)` for an agent
+    Actor {
+        /// Compose an agent's actor: the agent's name (e.g. Claude)
+        #[arg(long)]
+        agent: Option<String>,
+        /// The model, as an id or a name (claude-fable-5-2 → Fable)
+        #[arg(long)]
+        model: Option<String>,
+        /// Print `export LORE_ACTOR='…'` for a shell or a hook to eval
+        #[arg(long = "set-env")]
+        set_env: bool,
+    },
+    /// This project's lore status, in the shape Keel and FML share (exit 1 when not ok)
+    Status {
+        #[arg(long)]
+        json: bool,
+    },
+    /// What someone on another machine needs to continue the last session
+    Takeover {
+        #[arg(long)]
+        json: bool,
+        /// A session id or prefix (default: the most recent session)
+        #[arg(long)]
+        session: Option<String>,
+        /// How many of the last user prompts to show
+        #[arg(long, default_value = "3")]
+        prompts: usize,
+    },
+    /// Commit what changed under lore/ (only that), and with --push push the branch: lore that left this machine
+    Sync {
+        /// Also push the current branch to its upstream (never forced)
+        #[arg(long)]
+        push: bool,
+        /// Commit message (default: "lore: session log and state (<actor>) [skip ci]")
+        #[arg(long)]
+        message: Option<String>,
+        /// Print nothing
+        #[arg(long)]
+        quiet: bool,
+    },
+    /// Claude Code hook entry point: reads the hook's JSON on stdin and writes the session log
+    Hook {
+        /// session-start, user-prompt, post-tool, post-tool-failure, stop, session-end
+        event: String,
+        /// The agent's name in the actor string
+        #[arg(long)]
+        agent: Option<String>,
+        /// session-start: don't print `lore context` (log only)
+        #[arg(long = "no-context", conflicts_with = "print_context")]
+        no_context: bool,
+        /// session-start: print `lore context` (the default)
+        #[arg(long = "print-context")]
+        print_context: bool,
     },
     /// Show a dashboard in the browser
     Dashboard {
@@ -294,6 +358,45 @@ enum ConductorCommands {
 
 #[derive(Subcommand)]
 enum LogCommands {
+    /// Append one entry to the session log (secrets are scrubbed first)
+    Add {
+        /// Who did it (default: LORE_ACTOR, else the git username, else $USER)
+        #[arg(long)]
+        actor: Option<String>,
+        /// user, agent, tool, decision or note
+        #[arg(long, default_value = "note")]
+        kind: String,
+        /// The agent session it belongs to (default: $LORE_SESSION; without one, a per-actor day file)
+        #[arg(long)]
+        session: Option<String>,
+        /// The text, or `-` to read it from stdin
+        #[arg(required = true)]
+        text: Vec<String>,
+    },
+    /// Read the session log back
+    Show {
+        /// 30m, 2h, 3d, 1w, 2026-12-17 or an RFC 3339 time
+        #[arg(long)]
+        since: Option<String>,
+        /// Only actors containing this (case-insensitive)
+        #[arg(long)]
+        actor: Option<String>,
+        /// Only this kind
+        #[arg(long)]
+        kind: Option<String>,
+        /// Only this agent session (id or prefix)
+        #[arg(long)]
+        session: Option<String>,
+        /// Only the last N entries
+        #[arg(long)]
+        last: Option<usize>,
+        /// Also read log/archive/sessions/
+        #[arg(long)]
+        archived: bool,
+        /// A JSON array of entries
+        #[arg(long)]
+        json: bool,
+    },
     /// Move log months older than the latest --keep into lore/log/archive/
     Archive {
         #[arg(long, default_value = "3")]
@@ -553,8 +656,11 @@ fn action_of(cmd: &Commands) -> Option<&'static str> {
             SessionCommands::Status { .. } => return None,
         },
         Commands::Inspect { .. } => "ticket.inspect",
+        Commands::Sync { .. } => "lore.sync",
         Commands::Migrate { dry_run: false, .. } => "project.migrate",
-        Commands::Log { .. } => "log.archive",
+        Commands::Log {
+            log_cmd: LogCommands::Archive { .. },
+        } => "log.archive",
         Commands::Conductor { conductor_cmd } => match conductor_cmd {
             ConductorCommands::Stop { .. } => "conductor.stop",
             ConductorCommands::Approve { .. } => "conductor.approve",
@@ -759,8 +865,47 @@ fn main() {
         },
         Commands::Log { log_cmd } => match log_cmd {
             LogCommands::Archive { keep } => doctor::cmd_log_archive(*keep),
+            LogCommands::Add {
+                actor,
+                kind,
+                session,
+                text,
+            } => sessionlog::cmd_add(actor.as_deref(), kind, session.as_deref(), text),
+            LogCommands::Show {
+                since,
+                actor,
+                kind,
+                session,
+                last,
+                archived,
+                json,
+            } => sessionlog::cmd_show(
+                &sessionlog::ShowFilter {
+                    since: since.as_deref(),
+                    actor: actor.as_deref(),
+                    kind: kind.as_deref(),
+                    session: session.as_deref(),
+                    last: *last,
+                    archived: *archived,
+                },
+                *json,
+            ),
         },
-        Commands::Context { entries, for_path } => profile::cmd_context(*entries, for_path.as_deref()),
+        Commands::Actor { agent, model, set_env } => actor::cmd_actor(agent.as_deref(), model.as_deref(), *set_env),
+        Commands::Status { json } => tools::cmd_status(*json),
+        Commands::Sync { push, message, quiet } => sync::cmd_sync(*push, message.as_deref(), *quiet),
+        Commands::Takeover { json, session, prompts } => takeover::cmd_takeover(*json, session.as_deref(), *prompts),
+        Commands::Hook {
+            event,
+            agent,
+            no_context,
+            print_context: _,
+        } => hook::cmd_hook(event, agent.as_deref(), !*no_context),
+        Commands::Context {
+            entries,
+            for_path,
+            budget,
+        } => profile::cmd_context(*entries, for_path.as_deref(), *budget),
         Commands::Events {
             session,
             ticket,

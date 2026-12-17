@@ -179,3 +179,41 @@ fn canonical(p: &Path) -> PathBuf {
 fn parent_str(p: &Path) -> Option<String> {
     p.parent().map(|d| d.to_string_lossy().to_string())
 }
+
+/// Files that make a folder named `lore` a lore dir, with or without a
+/// `config.yml` (service repos carry only INDEX/GUARDRAILS/CONTEXT).
+const LORE_MARKERS: [&str; 5] = ["config.yml", "INDEX.md", "GUARDRAILS.md", "STATE.md", "CONTEXT.md"];
+
+pub fn is_lore_dir(dir: &Path) -> bool {
+    dir.is_dir() && LORE_MARKERS.iter().any(|m| dir.join(m).is_file())
+}
+
+/// The nearest `<dir>/lore` at or above `start` that is a lore dir — registered
+/// with `lore create` or not. What the log, hooks, takeover and status use:
+/// they need a place to read and write, not a ticket file.
+pub fn find_any_lore_dir(start: &Path) -> Option<PathBuf> {
+    let mut dir = Some(start);
+    while let Some(d) = dir {
+        let lore = d.join("lore");
+        if is_lore_dir(&lore) {
+            return Some(lore);
+        }
+        dir = d.parent();
+    }
+    None
+}
+
+/// What to call the project at `lore_dir`: config.yml's name, else the folder.
+pub fn project_name(lore_dir: &Path) -> String {
+    read_config(&lore_dir.join("config.yml").to_string_lossy())
+        .map(|c| c.project)
+        .ok()
+        .filter(|n| !n.is_empty())
+        .or_else(|| {
+            lore_dir
+                .parent()
+                .and_then(|p| std::fs::canonicalize(p).ok().or_else(|| Some(p.to_path_buf())))
+                .and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_string()))
+        })
+        .unwrap_or_else(|| "project".to_string())
+}

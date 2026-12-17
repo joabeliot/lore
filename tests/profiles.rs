@@ -181,11 +181,13 @@ fn context_prints_tier_one_for_a_profile_project() {
     sb.write("lore/local/accounts.md", "use the work gh account here\n");
     sb.write("lore/OG.md", "private journal\n");
     sb.write("lore/sessions/raw.md", "raw capture\n");
-    let mut log = String::from("# Log — 2026-10\n");
+    // Dated after anything `create project` logs today, whenever today is
+    // (this test went red once the calendar passed 2026-10).
+    let mut log = String::from("# Log — 2999-10\n");
     for d in 1..=8 {
-        log.push_str(&format!("\n### 2026-10-0{d} — dev\nentry {d}\n"));
+        log.push_str(&format!("\n### 2999-10-0{d} — dev\nentry {d}\n"));
     }
-    sb.write("lore/log/2026-10.md", &log);
+    sb.write("lore/log/2999-10.md", &log);
     let sub = sb.repo().join("src/deep");
     std::fs::create_dir_all(&sub).unwrap();
     let out = stdout(&sb.run_in(&sub, &["context", "--entries", "3"]));

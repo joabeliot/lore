@@ -7,6 +7,8 @@
 //   state    (LOR-17) STATE.md older than the log it summarises; log months
 //            that could be archived
 //   linked   (LOR-7) code-linked docs whose `paths` changed since `verified_at`
+//   tools    (link contract §3) Keel's and FML's own error/warn items, when
+//            those tools are installed
 //
 // Read-only and deterministic. Exit 0 unless `--strict` and something was
 // found, so it can sit in CI or a pre-commit hook once a project is clean.
@@ -46,6 +48,9 @@ pub fn cmd_doctor(areas: &[String], stale_days: i64, strict: bool, json: bool, a
     if want("linked") {
         findings.extend(linked_drift(&p));
     }
+    if want("tools") {
+        findings.extend(tool_findings(&p));
+    }
     if json {
         let v: Vec<serde_json::Value> = findings
             .iter()
@@ -69,6 +74,28 @@ pub fn cmd_doctor(areas: &[String], stale_days: i64, strict: bool, json: bool, a
         anyhow::bail!("{} finding(s)", findings.len());
     }
     Ok(())
+}
+
+/// Everything doctor finds in lore itself (not the other tools), with the
+/// defaults — what `lore status` counts.
+pub fn own_findings(p: &Project) -> Vec<Finding> {
+    let mut f = docs_drift(p, false);
+    f.extend(ticket_drift(p, 3).unwrap_or_default());
+    f.extend(state_drift(p));
+    f.extend(linked_drift(p));
+    f
+}
+
+/// Keel's and FML's error and warn items, prefixed with the tool (contract §3).
+pub fn tool_findings(p: &Project) -> Vec<Finding> {
+    crate::tools::tool_findings(Path::new(&p.root))
+        .into_iter()
+        .map(|(tool, id, level, text)| Finding {
+            area: "tools",
+            at: format!("{tool}: {id}"),
+            message: format!("[{level}] {text}"),
+        })
+        .collect()
 }
 
 // ─── docs (LOR-15) ──────────────────────────────────────────────────────────
@@ -532,7 +559,22 @@ pub fn cmd_log_archive(keep: usize) -> anyhow::Result<()> {
     let p = Project::resolve(None)?;
     let lore = Path::new(&p.lore_dir);
     let months = log_months(lore);
-    if months.len() <= keep {
+    let mut moved = Vec::new();
+    if months.len() > keep {
+        let archive = lore.join("log/archive");
+        std::fs::create_dir_all(&archive)?;
+        for m in &months[..months.len() - keep] {
+            let dest = archive.join(m.file_name().unwrap());
+            if dest.exists() {
+                anyhow::bail!("{} already exists; not overwriting", dest.display());
+            }
+            std::fs::rename(m, &dest)?;
+            moved.push(m.file_name().unwrap().to_string_lossy().to_string());
+        }
+    }
+    // Session-log days follow the same rule: the latest `keep` months stay.
+    let days = crate::sessionlog::archive_sessions(lore, keep)?;
+    if moved.is_empty() && days.is_empty() {
         println!(
             "{} month file(s) in log/; nothing older than the latest {} to archive",
             months.len(),
@@ -540,23 +582,25 @@ pub fn cmd_log_archive(keep: usize) -> anyhow::Result<()> {
         );
         return Ok(());
     }
-    let archive = lore.join("log/archive");
-    std::fs::create_dir_all(&archive)?;
-    let mut moved = Vec::new();
-    for m in &months[..months.len() - keep] {
-        let dest = archive.join(m.file_name().unwrap());
-        if dest.exists() {
-            anyhow::bail!("{} already exists; not overwriting", dest.display());
-        }
-        std::fs::rename(m, &dest)?;
-        moved.push(m.file_name().unwrap().to_string_lossy().to_string());
+    let mut detail = Vec::new();
+    if !moved.is_empty() {
+        println!(
+            "Moved {} to lore/log/archive/ (kept the latest {})",
+            moved.join(", "),
+            keep
+        );
+        detail.push(moved.join(", "));
     }
-    crate::events::note_detail(format!("archived {}", moved.join(", ")));
-    println!(
-        "Moved {} to lore/log/archive/ (kept the latest {})",
-        moved.join(", "),
-        keep
-    );
+    if !days.is_empty() {
+        println!(
+            "Moved {} session-log day(s) to lore/log/archive/sessions/ ({} … {})",
+            days.len(),
+            days.first().unwrap(),
+            days.last().unwrap()
+        );
+        detail.push(format!("{} session day(s)", days.len()));
+    }
+    crate::events::note_detail(format!("archived {}", detail.join("; ")));
     Ok(())
 }
 

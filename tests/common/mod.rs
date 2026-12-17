@@ -40,6 +40,20 @@ impl Sandbox {
     pub fn cmd(&self, args: &[&str]) -> Command {
         let mut c = Command::new(env!("CARGO_BIN_EXE_lore"));
         c.args(args).env("HOME", self.home()).current_dir(self.repo());
+        // Hermetic: no real keel/fml, and nothing inherited from an agent
+        // session that is itself running these tests under lore's hooks.
+        c.env("LORE_NO_TOOLS", "1");
+        for var in [
+            "LORE_ACTOR",
+            "LORE_SESSION",
+            "LORE_AGENT",
+            "LORE_LOG",
+            "LORE_LOG_READS",
+            "CLAUDE_ENV_FILE",
+        ] {
+            c.env_remove(var);
+        }
+        c.env("LORE_MACHINE", "testbox");
         c
     }
 
@@ -189,4 +203,73 @@ pub fn ticket_file(shorthand: &str, ids: &[&str], counter: u32) -> String {
         r#"{{"shorthand":"{shorthand}","tickets":[{}],"counter":{counter}}}"#,
         tickets.join(",")
     )
+}
+
+impl Sandbox {
+    /// A repo with a `lore/` folder nobody registered: no config.yml, no
+    /// `~/.lore` project — what a service repo looks like.
+    pub fn unregistered() -> Self {
+        let sb = Sandbox::new();
+        sb.write("lore/INDEX.md", "# lore Index\n");
+        sb.write("lore/GUARDRAILS.md", "# Guardrails\n- be careful\n");
+        sb.write(
+            "lore/CONTEXT.md",
+            "# Context\n\n**Focus:** shipping\n**Next:** wire the hooks\n",
+        );
+        sb
+    }
+
+    /// `git init` with this `user.name`.
+    pub fn git_as(&self, user: &str) {
+        self.git_init();
+        self.git(&["config", "user.name", user]);
+        self.git(&["config", "user.email", "dev@example.com"]);
+    }
+
+    /// Run `lore <args>` with `input` on stdin.
+    pub fn run_stdin(&self, args: &[&str], input: &str, envs: &[(&str, &str)]) -> Output {
+        use std::io::Write;
+        let mut c = self.cmd(args);
+        for (k, v) in envs {
+            c.env(k, v);
+        }
+        let mut child = c
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        child.stdin.take().unwrap().write_all(input.as_bytes()).unwrap();
+        child.wait_with_output().unwrap()
+    }
+
+    /// `lore hook <event>` with this payload; `cwd` and `session_id` filled in.
+    pub fn hook(&self, event: &str, session: &str, mut payload: serde_json::Value) -> Output {
+        payload["session_id"] = session.into();
+        if payload.get("cwd").is_none() {
+            payload["cwd"] = self.repo().to_string_lossy().to_string().into();
+        }
+        self.run_stdin(&["hook", event], &payload.to_string(), &[])
+    }
+
+    /// Every session-log file under lore/log/sessions, sorted.
+    pub fn session_logs(&self) -> Vec<PathBuf> {
+        let mut out = Vec::new();
+        let root = self.lore_dir().join("log/sessions");
+        if let Ok(days) = std::fs::read_dir(&root) {
+            for day in days.flatten() {
+                if let Ok(files) = std::fs::read_dir(day.path()) {
+                    out.extend(files.flatten().map(|f| f.path()));
+                }
+            }
+        }
+        out.sort();
+        out
+    }
+
+    pub fn log_json(&self, args: &[&str]) -> Vec<serde_json::Value> {
+        let mut a = vec!["log", "show", "--json"];
+        a.extend_from_slice(args);
+        serde_json::from_str(&stdout(&self.lore(&a))).unwrap()
+    }
 }
