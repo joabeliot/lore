@@ -320,7 +320,7 @@ edit src/gate.rs (+12 -3)
 
 Entry header: `### <UTC time> <writer's local offset> · <kind> · <actor>`. Kinds: `user`, `agent`, `tool`, `decision`, `note`.
 
-**Actor** (the same rule in Lore, Keel and FML): a person is their git username; an agent is `<git username> <Agent> (<Model>)`, e.g. `joabeliot Claude (Fable)`. Resolved as `LORE_ACTOR` if set, else `git config user.name`, else `$USER`. `lore actor` prints it.
+**Actor** (the same rule in Lore, Keel and FML): a person is their git username; an agent is `<git username> <Agent> (<Model>)`, e.g. `joabeliot Claude (Fable)`. Resolved as `LORE_ACTOR` if set, else the git username (`LORE_USER`, else `git config lore.user`, else the active `gh` login, else `git config user.name`), else `$USER`. `lore actor` prints it.
 
 ---
 

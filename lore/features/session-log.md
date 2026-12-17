@@ -23,7 +23,7 @@ A machine running an agent session went down and JB could not continue from his 
 hold a detailed account (who said what, what the agent did, which agent) that is pushed with the repo.
 
 ## What It Does
-- **Actor** (`src/actor.rs`, link contract §1): `LORE_ACTOR`, else `git config user.name`, else `$USER`.
+- **Actor** (`src/actor.rs`, link contract §1): `LORE_ACTOR`, else the git username (`LORE_USER`, else `git config lore.user`, else the active `gh` login, else `git config user.name`), else `$USER`. A display name like `Joab Eliot` is not a username, so the GitHub handle wins when `gh` is signed in.
   An agent is `<git user> <Agent> (<Model>)`; the model is its family name (`claude-fable-5-2` → `Fable`).
 - **Log files** (`src/sessionlog.rs`): `lore/log/sessions/<UTC day>/<HHMM>-<user>-<session8>.md` per agent
   session, `<actor>-<machine>.md` per actor, machine and day outside one. Front matter, then entries

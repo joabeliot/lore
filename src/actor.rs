@@ -1,7 +1,8 @@
 // Who did it (link contract §1, shared with Keel and FML).
 //
 // One string names the actor everywhere:
-//   a person  → their git username (`git config user.name`), e.g. `joabeliot`
+//   a person  → their git username, e.g. `joabeliot`: `LORE_USER`, else `git config lore.user`,
+//               else the active `gh` login, else `git config user.name`
 //   an agent  → `<git username> <Agent> (<Model>)`, e.g. `joabeliot Claude (Fable)`
 //
 // Resolution order, identical in all three tools:
@@ -97,10 +98,28 @@ pub fn clean(s: &str) -> String {
     one.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// `git config user.name` in `dir`, when git and a name are there.
+/// The person's git username at `dir`. A display name (`Joab Eliot`) is not a
+/// username, so the handle wins when one is known:
+///   1. env `LORE_USER`
+///   2. `git config lore.user`
+///   3. the active GitHub login of the `gh` CLI (read from its hosts file, no network)
+///   4. `git config user.name`
 pub fn git_user(dir: &Path) -> Option<String> {
+    if let Some(u) = std::env::var("LORE_USER")
+        .ok()
+        .map(|u| clean(&u))
+        .filter(|u| !u.is_empty())
+    {
+        return Some(u);
+    }
+    git_config(dir, "lore.user")
+        .or_else(gh_login)
+        .or_else(|| git_config(dir, "user.name"))
+}
+
+fn git_config(dir: &Path, key: &str) -> Option<String> {
     let out = std::process::Command::new("git")
-        .args(["config", "user.name"])
+        .args(["config", key])
         .current_dir(dir)
         .stdin(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
@@ -111,6 +130,45 @@ pub fn git_user(dir: &Path) -> Option<String> {
     }
     let name = clean(&String::from_utf8_lossy(&out.stdout));
     (!name.is_empty()).then_some(name)
+}
+
+/// The account `gh` is switched to for github.com: the `user:` line of the
+/// `github.com:` block in `$GH_CONFIG_DIR/hosts.yml` (default `~/.config/gh`).
+/// Only that one line is read; the tokens in the same file are never touched.
+fn gh_login() -> Option<String> {
+    let dir = std::env::var_os("GH_CONFIG_DIR")
+        .map(std::path::PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| Path::new(&h).join(".config").join("gh")))?;
+    gh_login_from(&std::fs::read_to_string(dir.join("hosts.yml")).ok()?)
+}
+
+fn gh_login_from(hosts: &str) -> Option<String> {
+    let mut in_github = false;
+    for line in hosts.lines() {
+        if !line.starts_with(' ') && !line.starts_with('\t') {
+            in_github = line.trim_end() == "github.com:";
+            continue;
+        }
+        // The host's own `user:` sits one level in (4 spaces); deeper ones are the `users:` map.
+        if in_github && line.starts_with("    user:") {
+            let u = clean(line["    user:".len()..].trim().trim_matches(|c| c == '"' || c == '\''));
+            return (!u.is_empty()).then_some(u);
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod gh_tests {
+    use super::gh_login_from;
+
+    #[test]
+    fn reads_only_the_active_github_login() {
+        let hosts = "github.com:\n    git_protocol: https\n    users:\n        other:\n            oauth_token: x\n        joabeliot:\n    user: joabeliot\n    oauth_token: y\nghe.example.com:\n    user: someoneelse\n";
+        assert_eq!(gh_login_from(hosts).as_deref(), Some("joabeliot"));
+        assert_eq!(gh_login_from("ghe.example.com:\n    user: a\n"), None);
+        assert_eq!(gh_login_from(""), None);
+    }
 }
 
 /// The person at this checkout: git username, else `$USER`. Never `LORE_ACTOR`

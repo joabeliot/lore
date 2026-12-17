@@ -120,7 +120,7 @@ When the machine running a session goes down, someone else has to be able to con
 
 **Who** is one string everywhere (the same rule Keel and FML use):
 
-- a person is their git username (`git config user.name`), e.g. `joabeliot`
+- a person is their git username, e.g. `joabeliot` (`LORE_USER`, else `git config lore.user`, else the active `gh` login, else `git config user.name`)
 - an agent is `<git username> <Agent> (<Model>)`, e.g. `joabeliot Claude (Fable)`
 
 `lore actor` prints it: `LORE_ACTOR` if set (the session-start hook exports it), else the git username, else `$USER`.
